@@ -1,0 +1,88 @@
+{
+  "description": "Context Engineering Layer manifest: what an agent/engineer must load for each unit of work. Verified by harness stage context-integrity.",
+  "global": [
+    "CLAUDE.md",
+    "context/glossary.md",
+    "specs/README.md",
+    "specs/requirements/requirements.yaml",
+    "specs/requirements/business-rules.yaml",
+    "docs/ARCHITECTURE.md",
+    "docs/RAG_INTEGRATION.md"
+  ],
+  "services": {
+    "user-service": {
+      "contextPack": "context/services/user-service.context.md",
+      "spec": "specs/openapi/user.openapi.yaml",
+      "sources": [
+        "services/user-service/src/handlers.js",
+        "services/user-service/src/domain/rules.js",
+        "services/user-service/src/models/User.js"
+      ]
+    },
+    "policy-service": {
+      "contextPack": "context/services/policy-service.context.md",
+      "spec": "specs/openapi/policy.openapi.yaml",
+      "sources": [
+        "services/policy-service/src/handlers.js",
+        "services/policy-service/src/domain/rules.js",
+        "services/policy-service/src/models/Policy.js",
+        "services/policy-service/src/models/Purchase.js"
+      ]
+    },
+    "premium-service": {
+      "contextPack": "context/services/premium-service.context.md",
+      "spec": "specs/openapi/premium.openapi.yaml",
+      "sources": [
+        "services/premium-service/src/handlers.js",
+        "services/premium-service/src/domain/engine.js",
+        "services/premium-service/src/models/Quote.js"
+      ]
+    },
+    "payment-service": {
+      "contextPack": "context/services/payment-service.context.md",
+      "spec": "specs/openapi/payment.openapi.yaml",
+      "sources": [
+        "services/payment-service/src/handlers.js",
+        "services/payment-service/src/domain/rules.js",
+        "services/payment-service/src/domain/gateway.js",
+        "services/payment-service/src/models/Payment.js"
+      ]
+    },
+    "claims-service": {
+      "contextPack": "context/services/claims-service.context.md",
+      "spec": "specs/openapi/claims.openapi.yaml",
+      "sources": [
+        "services/claims-service/src/handlers.js",
+        "services/claims-service/src/domain/stateMachine.js",
+        "services/claims-service/src/domain/eligibility.js",
+        "services/claims-service/src/models/Claim.js"
+      ]
+    },
+    "notification-service": {
+      "contextPack": "context/services/notification-service.context.md",
+      "spec": "specs/openapi/notification.openapi.yaml",
+      "sources": [
+        "services/notification-service/src/handlers.js",
+        "services/notification-service/src/domain/inbox.js",
+        "services/notification-service/src/channels/index.js",
+        "services/notification-service/src/models/Notification.js"
+      ]
+    },
+    "knowledge-service": {
+      "contextPack": "context/services/knowledge-service.context.md",
+      "spec": "specs/openapi/knowledge.openapi.yaml",
+      "sources": [
+        "services/knowledge-service/src/handlers.js",
+        "services/knowledge-service/src/config.js",
+        "services/knowledge-service/src/domain/chunker.js",
+        "services/knowledge-service/src/domain/reranker.js",
+        "services/knowledge-service/src/domain/citations.js",
+        "services/knowledge-service/src/domain/promptBuilder.js",
+        "services/knowledge-service/src/ingestion/pipeline.js",
+        "services/knowledge-service/src/retrieval/retriever.js",
+        "services/knowledge-service/src/providers/index.js",
+        "services/knowledge-service/src/models/KnowledgeDocument.js"
+      ]
+    }
+  }
+}

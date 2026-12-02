@@ -1,0 +1,146 @@
+version: 1.0.0
+system: Health Insurance Management System (single insurer, health insurance only)
+requirements:
+  # ---------------- Client module ----------------
+  - id: CL-01
+    actor: CUSTOMER
+    title: Register
+    acceptance:
+      - Customer registers with name, email, phone, date of birth and a strong password (BR-01).
+      - Email must be unique; duplicate returns 409.
+      - Password is stored only as a bcrypt hash.
+  - id: CL-02
+    actor: CUSTOMER
+    title: Login
+    acceptance:
+      - Valid credentials return a short-lived access token and a refresh token.
+      - 5 consecutive failures lock the account for 15 minutes (BR-02). Blocked accounts cannot log in (BR-03).
+  - id: CL-03
+    actor: CUSTOMER
+    title: View insurance policies
+    acceptance:
+      - Lists only ACTIVE health plans (BR-04), filterable by plan type (individual, family floater, senior citizen, critical illness, top-up) and free-text search.
+  - id: CL-04
+    actor: CUSTOMER
+    title: View policy details
+    acceptance:
+      - Shows coverage, features, exclusions, limits, terms and available add-ons.
+  - id: CL-05
+    actor: CUSTOMER
+    title: Calculate premium
+    acceptance:
+      - Premium is computed server-side from the policy's rating parameters (BR-05) with a full breakdown.
+      - Inputs are validated against policy eligibility limits (BR-06).
+      - A quote is valid for 30 minutes (BR-07).
+  - id: CL-06
+    actor: CUSTOMER
+    title: Buy policy
+    acceptance:
+      - Customer converts an unexpired quote they own into a purchase in PENDING_PAYMENT state (BR-07).
+  - id: CL-07
+    actor: CUSTOMER
+    title: Make payment
+    acceptance:
+      - Charged amount always equals the purchase's server-side premium (BR-08).
+      - Retried requests with the same Idempotency-Key never double charge (BR-08).
+      - Only last 4 digits and brand of a card are stored (BR-15).
+      - On success the purchase becomes ACTIVE with a policy number (BR-09).
+  - id: CL-08
+    actor: CUSTOMER
+    title: View purchased policies
+    acceptance:
+      - Customer sees only their own purchases with status, coverage period and policy number.
+  - id: CL-09
+    actor: CUSTOMER
+    title: Submit claim
+    acceptance:
+      - Allowed only against the customer's own ACTIVE purchase, incident within coverage (BR-10).
+      - Claimed amount cannot exceed remaining sum insured (BR-11).
+  - id: CL-10
+    actor: CUSTOMER
+    title: Track claim status
+    acceptance:
+      - Customer sees status and full timeline of their claims (BR-14).
+  - id: CL-11
+    actor: CUSTOMER
+    title: Receive notifications
+    acceptance:
+      - Customer receives in-app notifications for purchase, payment, claim events and admin broadcasts, and can mark them read.
+  - id: CL-12
+    actor: CUSTOMER
+    title: Ask the insurance assistant
+    acceptance:
+      - Customer asks a question in natural language and receives an answer grounded only in indexed policy documents (BR-16).
+      - Every answer cites document name and page number (BR-17).
+      - Retrieval prioritises the customer's purchased policies, then claim guides, then general documents (BR-20).
+      - When the documents do not contain the answer the assistant replies exactly "I could not find this information in the available policy documents."
+  # ---------------- Admin module ----------------
+  - id: AD-01
+    actor: ADMIN
+    title: Admin login
+    acceptance:
+      - Admin authenticates through the same identity provider; token carries role ADMIN.
+  - id: AD-02
+    actor: ADMIN
+    title: Manage policies
+    acceptance:
+      - Create, update, activate/deactivate and retire policy products. Retired policies are never hard-deleted.
+  - id: AD-03
+    actor: ADMIN
+    title: Manage customers
+    acceptance:
+      - Search/list customers, view a customer, block or re-activate an account.
+  - id: AD-04
+    actor: ADMIN
+    title: View payments
+    acceptance:
+      - List and filter all payments by status.
+  - id: AD-05
+    actor: ADMIN
+    title: Review claims
+    acceptance:
+      - List/filter claims, view details and move SUBMITTED claims to UNDER_REVIEW (BR-12).
+  - id: AD-06
+    actor: ADMIN
+    title: Approve claims
+    acceptance:
+      - Approve an UNDER_REVIEW claim with approved amount <= claimed amount (BR-12, BR-13).
+  - id: AD-07
+    actor: ADMIN
+    title: Reject claims
+    acceptance:
+      - Reject a SUBMITTED or UNDER_REVIEW claim with a mandatory reason (BR-12, BR-13).
+  - id: AD-08
+    actor: ADMIN
+    title: Send notifications
+    acceptance:
+      - Send a notification to one customer or broadcast to all customers.
+  - id: AD-09
+    actor: ADMIN
+    title: View reports
+    acceptance:
+      - Dashboard of customers, policy sales, revenue and claim statistics.
+  - id: AD-10
+    actor: ADMIN
+    title: Manage knowledge documents
+    acceptance:
+      - Upload PDF documents (BR-18) to Azure Blob Storage; metadata is stored in MongoDB and ingestion starts automatically.
+      - View uploaded documents with ingestion status (UPLOADED, PROCESSING, INDEXED, FAILED), page and chunk counts.
+      - Delete a document, removing the blob, all index vectors and the metadata (BR-21).
+      - Re-index a document on demand (BR-19 chunking is re-applied).
+  - id: AD-11
+    actor: ADMIN
+    title: Search the knowledge base
+    acceptance:
+      - Search all indexed documents with hybrid (keyword + vector) retrieval and category / plan filters.
+      - Ask the assistant questions across all documents (e.g. "Which policies cover maternity?") with citations.
+  # ---------------- Non-functional ----------------
+  - id: NFR-01
+    crossCutting: true   # verified by generated harness tests, not by a single operation
+    title: Every non-public operation requires authentication; admin operations require ADMIN role.
+  - id: NFR-02
+    crossCutting: true   # verified by generated harness tests, not by a single operation
+    title: Internal operations are reachable only with the internal service key and are not routed by the gateway.
+  - id: NFR-03
+    crossCutting: true   # verified by generated harness tests, not by a single operation
+    title: Every request carries a correlation id propagated across services and logs.

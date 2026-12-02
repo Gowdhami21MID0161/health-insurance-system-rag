@@ -1,0 +1,28 @@
+name: SDD Harness Gate
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  harness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - name: Context packs in sync with specs
+        run: npm run context:sync && git diff --exit-code context/
+      - name: Harness verification (spec-lint, traceability, drift, context, tests)
+        run: npm run harness
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: harness-report, path: harness/reports/ }
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install && npm run build

@@ -1,0 +1,14 @@
+{
+  "name": "@ims/harness",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Harness Verification Layer: proves the implementation conforms to the specs",
+  "scripts": { "harness": "node run.mjs" },
+  "dependencies": {
+    "@apidevtools/swagger-parser": "^10.1.1",
+    "@ims/common": "1.0.0",
+    "supertest": "^7.0.0",
+    "yaml": "^2.6.1"
+  }
+}

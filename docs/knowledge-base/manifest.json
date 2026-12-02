@@ -1,0 +1,42 @@
+[
+  {
+    "file": "HealthSecureIndividual.pdf",
+    "category": "PLAN_DOCUMENT",
+    "planType": "INDIVIDUAL"
+  },
+  {
+    "file": "FamilyHealthFloater.pdf",
+    "category": "PLAN_DOCUMENT",
+    "planType": "FAMILY_FLOATER"
+  },
+  {
+    "file": "SeniorCitizenCare.pdf",
+    "category": "PLAN_DOCUMENT",
+    "planType": "SENIOR_CITIZEN"
+  },
+  {
+    "file": "CriticalIllnessShield.pdf",
+    "category": "PLAN_DOCUMENT",
+    "planType": "CRITICAL_ILLNESS"
+  },
+  {
+    "file": "SuperTopUp.pdf",
+    "category": "PLAN_DOCUMENT",
+    "planType": "TOP_UP"
+  },
+  {
+    "file": "ClaimsGuide.pdf",
+    "category": "CLAIMS_GUIDE",
+    "planType": null
+  },
+  {
+    "file": "CoverageRules.pdf",
+    "category": "COVERAGE_RULES",
+    "planType": null
+  },
+  {
+    "file": "FAQ.pdf",
+    "category": "FAQ",
+    "planType": null
+  }
+]

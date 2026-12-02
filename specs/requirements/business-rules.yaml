@@ -1,0 +1,65 @@
+version: 1.0.0
+rules:
+  - id: BR-01
+    title: Password policy
+    rule: Password must be 8-72 chars and contain upper-case, lower-case and a digit.
+  - id: BR-02
+    title: Login lockout
+    rule: 5 consecutive failed logins lock the account for 15 minutes.
+  - id: BR-03
+    title: Blocked accounts
+    rule: A BLOCKED customer cannot log in or refresh tokens.
+  - id: BR-04
+    title: Purchasable policies
+    rule: Only ACTIVE policies are visible to customers and can be quoted or purchased.
+  - id: BR-05
+    title: Server-side premium
+    rule: Premium is computed only by premium-service from policy rating data; client-supplied amounts are ignored.
+  - id: BR-06
+    title: Eligibility limits
+    rule: Eldest member's age, sum insured and term must be within the plan's min/max ages, sum-insured range and term options; more than one insured member is allowed only on FAMILY_FLOATER plans (max 6).
+  - id: BR-07
+    title: Quote validity
+    rule: A quote expires 30 minutes after creation and can only be purchased by the customer who owns it.
+  - id: BR-08
+    title: Payment integrity
+    rule: Payment amount equals the purchase total premium; a purchase can be paid only while PENDING_PAYMENT by its owner; same Idempotency-Key returns the original payment.
+  - id: BR-09
+    title: Activation
+    rule: A purchase becomes ACTIVE only after a successful payment; a unique policy number is issued at activation.
+  - id: BR-10
+    title: Claim eligibility
+    rule: Claims are allowed only on the claimant's own ACTIVE purchase and the incident date must be within the coverage period and not in the future.
+  - id: BR-11
+    title: Claim limit
+    rule: Claimed amount must not exceed sum insured minus amounts already approved on that purchase.
+  - id: BR-12
+    title: Claim state machine
+    rule: SUBMITTED -> UNDER_REVIEW | REJECTED; UNDER_REVIEW -> APPROVED | REJECTED; APPROVED and REJECTED are terminal.
+  - id: BR-13
+    title: Claim decision data
+    rule: Rejection requires a reason (min 10 chars); approved amount must be > 0 and <= claimed amount.
+  - id: BR-14
+    title: Claim audit trail
+    rule: Every claim status change is appended to the claim timeline with actor and time, and the customer is notified.
+  - id: BR-15
+    title: Card data minimisation
+    rule: Full card number and CVV are never persisted or logged; only brand and last 4 digits are stored.
+  - id: BR-16
+    title: Grounded answers only
+    rule: The assistant answers only from retrieved document passages. With no relevant passages, or when the model's answer cites none of them, the reply is exactly "I could not find this information in the available policy documents."
+  - id: BR-17
+    title: Mandatory citations
+    rule: Every non-fallback answer carries at least one citation with document name and page number (when available); citations that do not map to a retrieved passage are discarded.
+  - id: BR-18
+    title: Knowledge document upload
+    rule: Only PDF files (extension .pdf, content starting with %PDF-) up to 20 MB are accepted; file names must be unique and the same content cannot be uploaded twice.
+  - id: BR-19
+    title: Chunking
+    rule: Extracted text is cleaned and split into chunks of at most 1000 characters with 200 characters of overlap; each chunk records its page number and section heading.
+  - id: BR-20
+    title: Retrieval prioritisation
+    rule: Top 10 hybrid results are reranked to the top 5. For customers the order of preference is (1) documents of their purchased active policies, (2) other purchased policies, (3) claim guides for claim-related questions, (4) general documents. Admins search all documents without restriction.
+  - id: BR-21
+    title: Document deletion
+    rule: Deleting a document removes its blob, every chunk vector in the search index and its metadata record.

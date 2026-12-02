@@ -1,0 +1,189 @@
+openapi: 3.0.3
+info:
+  title: Claims Service
+  version: 1.0.0
+  description: Health claim intake, adjudication workflow (state machine) and tracking.
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/claims:
+    get:
+      tags: [claims]
+      operationId: listMyClaims
+      x-roles: [CUSTOMER]
+      x-requirements: [CL-10]
+      responses:
+        '200': { description: My claims, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Claim' } } } } }
+    post:
+      tags: [claims]
+      operationId: submitClaim
+      x-roles: [CUSTOMER]
+      x-requirements: [CL-09]
+      x-business-rules: [BR-10, BR-11, BR-14]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ClaimRequest' } } }
+      responses:
+        '201': { description: Submitted, content: { application/json: { schema: { $ref: '#/components/schemas/Claim' } } } }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/claims/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [claims]
+      operationId: getMyClaim
+      x-roles: [CUSTOMER]
+      x-requirements: [CL-10]
+      responses:
+        '200': { description: Claim with timeline, content: { application/json: { schema: { $ref: '#/components/schemas/Claim' } } } }
+  /api/v1/admin/claims:
+    get:
+      tags: [admin]
+      operationId: adminListClaims
+      x-roles: [ADMIN]
+      x-requirements: [AD-05]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/ClaimStatus' } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { description: Claims page }
+  /api/v1/admin/claims/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [admin]
+      operationId: adminGetClaim
+      x-roles: [ADMIN]
+      x-requirements: [AD-05]
+      responses:
+        '200': { description: Claim, content: { application/json: { schema: { $ref: '#/components/schemas/Claim' } } } }
+  /api/v1/admin/claims/{id}/review:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [admin]
+      operationId: startClaimReview
+      x-roles: [ADMIN]
+      x-requirements: [AD-05]
+      x-business-rules: [BR-12, BR-14]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: { note: { type: string, maxLength: 1000 } } }
+      responses:
+        '200': { description: Claim now UNDER_REVIEW }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/claims/{id}/approve:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [admin]
+      operationId: approveClaim
+      x-roles: [ADMIN]
+      x-requirements: [AD-06]
+      x-business-rules: [BR-12, BR-13, BR-14]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [approvedAmount]
+              properties:
+                approvedAmount: { type: number, minimum: 0.01 }
+                note: { type: string, maxLength: 1000 }
+      responses:
+        '200': { description: Approved }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/claims/{id}/reject:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [admin]
+      operationId: rejectClaim
+      x-roles: [ADMIN]
+      x-requirements: [AD-07]
+      x-business-rules: [BR-12, BR-13, BR-14]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 1000 }
+      responses:
+        '200': { description: Rejected }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/reports/claims:
+    get:
+      tags: [admin]
+      operationId: claimReport
+      x-roles: [ADMIN]
+      x-requirements: [AD-09]
+      responses:
+        '200': { description: Claim statistics }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    internalKey: { type: apiKey, in: header, name: x-internal-key }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{24}$' } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: object, properties: { code: { type: string }, message: { type: string }, details: {}, correlationId: { type: string } } }
+    ClaimStatus: { type: string, enum: [SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED] }
+    ClaimRequest:
+      type: object
+      additionalProperties: false
+      required: [purchaseId, claimType, incidentDate, amount, description]
+      properties:
+        purchaseId: { type: string, pattern: '^[a-f0-9]{24}$' }
+        claimType: { type: string, enum: [HOSPITALIZATION, DAY_CARE, PRE_POST_HOSPITALIZATION, MATERNITY, CRITICAL_ILLNESS, OPD, AMBULANCE, OTHER] }
+        incidentDate: { type: string, format: date }
+        amount: { type: number, minimum: 1, maximum: 100000000 }
+        description: { type: string, minLength: 20, maxLength: 5000 }
+        documents:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, url]
+            properties:
+              name: { type: string, minLength: 1, maxLength: 200 }
+              url: { type: string, format: uri, pattern: '^https://' }
+    Claim:
+      type: object
+      properties:
+        id: { type: string }
+        claimNumber: { type: string }
+        userId: { type: string }
+        purchaseId: { type: string }
+        policyNumber: { type: string }
+        claimType: { type: string }
+        incidentDate: { type: string, format: date-time }
+        amount: { type: number }
+        approvedAmount: { type: number }
+        status: { $ref: '#/components/schemas/ClaimStatus' }
+        rejectionReason: { type: string }
+        timeline:
+          type: array
+          items:
+            type: object
+            properties:
+              status: { type: string }
+              at: { type: string, format: date-time }
+              actorId: { type: string }
+              actorRole: { type: string }
+              note: { type: string }

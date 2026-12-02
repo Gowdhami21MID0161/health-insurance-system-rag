@@ -1,0 +1,110 @@
+openapi: 3.0.3
+info:
+  title: Notification Service
+  version: 1.0.0
+  description: In-app inbox plus EMAIL/SMS channel dispatch (provider adapters).
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/notifications:
+    get:
+      tags: [inbox]
+      operationId: listMyNotifications
+      x-requirements: [CL-11]
+      parameters:
+        - { name: unreadOnly, in: query, schema: { type: boolean, default: false } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { description: Inbox page with unread count }
+  /api/v1/notifications/{id}/read:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [inbox]
+      operationId: markNotificationRead
+      x-requirements: [CL-11]
+      responses:
+        '200': { description: Marked read }
+  /api/v1/notifications/read-all:
+    post:
+      tags: [inbox]
+      operationId: markAllNotificationsRead
+      x-requirements: [CL-11]
+      responses:
+        '200': { description: All marked read }
+  /api/v1/admin/notifications:
+    get:
+      tags: [admin]
+      operationId: adminListNotifications
+      x-roles: [ADMIN]
+      x-requirements: [AD-08]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { description: Sent notifications }
+    post:
+      tags: [admin]
+      operationId: adminSendNotification
+      x-roles: [ADMIN]
+      x-requirements: [AD-08]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [audience, title, message]
+              properties:
+                audience: { type: string, enum: [USER, ALL_CUSTOMERS] }
+                userId: { type: string, pattern: '^[a-f0-9]{24}$' }
+                title: { type: string, minLength: 3, maxLength: 150 }
+                message: { type: string, minLength: 3, maxLength: 2000 }
+                channels: { type: array, uniqueItems: true, items: { $ref: '#/components/schemas/Channel' } }
+      responses:
+        '201': { description: Sent }
+  /internal/notifications:
+    post:
+      tags: [internal]
+      operationId: internalCreateNotification
+      security: [{ internalKey: [] }]
+      x-requirements: [NFR-02, CL-11]
+      x-business-rules: [BR-14]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [userId, type, title, message]
+              properties:
+                userId: { type: string, pattern: '^[a-f0-9]{24}$' }
+                type: { type: string, pattern: '^[A-Z_]{3,40}$' }
+                title: { type: string, maxLength: 150 }
+                message: { type: string, maxLength: 2000 }
+                channels: { type: array, items: { $ref: '#/components/schemas/Channel' } }
+                metadata: { type: object }
+      responses:
+        '201': { description: Created }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    internalKey: { type: apiKey, in: header, name: x-internal-key }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{24}$' } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: object, properties: { code: { type: string }, message: { type: string }, details: {}, correlationId: { type: string } } }
+    Channel: { type: string, enum: [IN_APP, EMAIL, SMS] }

@@ -1,0 +1,5 @@
+# ADR-0005: RAG knowledge assistant as a separate microservice on Azure
+**Status:** Accepted
+**Context:** Customers and staff need answers about plan wording, waiting periods and claims procedures. Answers must be grounded and cited; hallucinations are a regulatory and trust risk.
+**Decision:** Add `knowledge-service` (spec-driven like every other service). Originals in Azure Blob Storage, vectors and chunks in Azure AI Search (hybrid BM25 + HNSW, optional semantic ranker), embeddings with `text-embedding-3-small`, answers with `gpt-4o` at temperature 0. MongoDB keeps metadata only. All rules (chunking, prioritisation, grounding, citations) are pure functions in `domain/`, so they are verifiable without Azure. A local provider set lets the system run and be tested offline.
+**Consequences:** + Independent scaling and deployment of the AI workload; + no business data in prompts beyond the asking user's own plan names; + harness verifies grounding rules. − In-process ingestion queue (move to Service Bus / Event Grid at scale); − per-user rate limit is in-memory (move to Redis with multiple replicas).

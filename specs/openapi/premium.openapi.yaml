@@ -1,0 +1,97 @@
+openapi: 3.0.3
+info:
+  title: Premium Service
+  version: 1.0.0
+  description: Health insurance rating engine. Calculates premiums server-side and issues time-boxed quotes.
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/premiums/quote:
+    post:
+      tags: [premium]
+      operationId: calculateQuote
+      summary: Calculate premium and issue a quote (login optional; quotes are bound to the caller when logged in)
+      security:
+        - {}
+        - bearerAuth: []
+      x-requirements: [CL-05]
+      x-business-rules: [BR-04, BR-05, BR-06, BR-07]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/QuoteRequest' } } }
+      responses:
+        '201': { description: Quote, content: { application/json: { schema: { $ref: '#/components/schemas/Quote' } } } }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/premiums/quotes/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [premium]
+      operationId: getQuote
+      x-requirements: [CL-05]
+      responses:
+        '200': { description: Quote, content: { application/json: { schema: { $ref: '#/components/schemas/Quote' } } } }
+  /internal/quotes/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [internal]
+      operationId: internalGetQuote
+      security: [{ internalKey: [] }]
+      x-requirements: [NFR-02, CL-06]
+      responses:
+        '200': { description: Quote }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    internalKey: { type: apiKey, in: header, name: x-internal-key }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{24}$' } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: object, properties: { code: { type: string }, message: { type: string }, details: {}, correlationId: { type: string } } }
+    QuoteRequest:
+      type: object
+      additionalProperties: false
+      required: [policyId, age, sumInsured, termYears]
+      properties:
+        policyId: { type: string, pattern: '^[a-f0-9]{24}$' }
+        age: { type: integer, minimum: 0, maximum: 100, description: Age of the eldest insured member }
+        members: { type: integer, minimum: 1, maximum: 6, default: 1, description: Insured members (more than 1 only for FAMILY_FLOATER) }
+        sumInsured: { type: integer, minimum: 1000, maximum: 100000000 }
+        termYears: { type: integer, minimum: 1, maximum: 40 }
+        smoker: { type: boolean, default: false }
+        preExistingConditions: { type: boolean, default: false }
+        addOns: { type: array, maxItems: 20, uniqueItems: true, items: { type: string, pattern: '^[A-Z0-9_]{2,30}$' } }
+    Quote:
+      type: object
+      properties:
+        id: { type: string }
+        policyId: { type: string }
+        policyName: { type: string }
+        userId: { type: string }
+        input: { $ref: '#/components/schemas/QuoteRequest' }
+        breakdown:
+          type: object
+          properties:
+            basePremium: { type: number }
+            ageFactor: { type: number }
+            riskLoadings: { type: array, items: { type: object, properties: { label: { type: string }, amount: { type: number } } } }
+            addOnPremium: { type: number }
+            annualPremium: { type: number }
+            termDiscountPct: { type: number }
+            netPremium: { type: number }
+            taxRatePct: { type: number }
+            tax: { type: number }
+            totalPremium: { type: number }
+        totalPremium: { type: number }
+        currency: { type: string }
+        expiresAt: { type: string, format: date-time }

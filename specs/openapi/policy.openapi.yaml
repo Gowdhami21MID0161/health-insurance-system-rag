@@ -1,0 +1,274 @@
+openapi: 3.0.3
+info:
+  title: Policy Service
+  version: 1.0.0
+  description: Health insurance plan catalog and customer policy purchases (policy lifecycle).
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/policies:
+    get:
+      tags: [catalog]
+      operationId: listPolicies
+      security: []
+      x-requirements: [CL-03]
+      x-business-rules: [BR-04]
+      parameters:
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/Category' } }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { description: Active policies, content: { application/json: { schema: { $ref: '#/components/schemas/PolicyPage' } } } }
+  /api/v1/policies/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [catalog]
+      operationId: getPolicy
+      security: []
+      x-requirements: [CL-04]
+      x-business-rules: [BR-04]
+      responses:
+        '200': { description: Policy, content: { application/json: { schema: { $ref: '#/components/schemas/Policy' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/policies:
+    get:
+      tags: [admin]
+      operationId: adminListPolicies
+      x-roles: [ADMIN]
+      x-requirements: [AD-02]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [ACTIVE, INACTIVE, RETIRED] } }
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/Category' } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { description: All policies, content: { application/json: { schema: { $ref: '#/components/schemas/PolicyPage' } } } }
+    post:
+      tags: [admin]
+      operationId: createPolicy
+      x-roles: [ADMIN]
+      x-requirements: [AD-02]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PolicyInput' } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Policy' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/policies/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [admin]
+      operationId: updatePolicy
+      x-roles: [ADMIN]
+      x-requirements: [AD-02]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PolicyInput' } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Policy' } } } }
+    delete:
+      tags: [admin]
+      operationId: retirePolicy
+      summary: Retire (soft-delete) a policy product
+      x-roles: [ADMIN]
+      x-requirements: [AD-02]
+      responses:
+        '200': { description: Retired, content: { application/json: { schema: { $ref: '#/components/schemas/Policy' } } } }
+  /api/v1/purchases:
+    get:
+      tags: [purchases]
+      operationId: listMyPurchases
+      x-roles: [CUSTOMER]
+      x-requirements: [CL-08]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/PurchaseStatus' } }
+      responses:
+        '200': { description: My purchases, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Purchase' } } } } }
+    post:
+      tags: [purchases]
+      operationId: createPurchase
+      summary: Buy a policy from an unexpired quote
+      x-roles: [CUSTOMER]
+      x-requirements: [CL-06]
+      x-business-rules: [BR-04, BR-07]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [quoteId, nominee]
+              properties:
+                quoteId: { type: string, pattern: '^[a-f0-9]{24}$' }
+                nominee:
+                  type: object
+                  additionalProperties: false
+                  required: [name, relationship]
+                  properties:
+                    name: { type: string, minLength: 2, maxLength: 100 }
+                    relationship: { type: string, enum: [SPOUSE, CHILD, PARENT, SIBLING, OTHER] }
+      responses:
+        '201': { description: Purchase pending payment, content: { application/json: { schema: { $ref: '#/components/schemas/Purchase' } } } }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/purchases/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [purchases]
+      operationId: getMyPurchase
+      x-roles: [CUSTOMER]
+      x-requirements: [CL-08]
+      responses:
+        '200': { description: Purchase, content: { application/json: { schema: { $ref: '#/components/schemas/Purchase' } } } }
+  /api/v1/admin/purchases:
+    get:
+      tags: [admin]
+      operationId: adminListPurchases
+      x-roles: [ADMIN]
+      x-requirements: [AD-03, AD-09]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/PurchaseStatus' } }
+        - { name: userId, in: query, schema: { type: string, pattern: '^[a-f0-9]{24}$' } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { description: Purchases page }
+  /api/v1/admin/reports/policies:
+    get:
+      tags: [admin]
+      operationId: policyReport
+      x-roles: [ADMIN]
+      x-requirements: [AD-09]
+      responses:
+        '200': { description: Policy sales statistics }
+  /internal/policies/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [internal]
+      operationId: internalGetPolicy
+      security: [{ internalKey: [] }]
+      x-requirements: [NFR-02]
+      responses:
+        '200': { description: Policy (any status) }
+  /internal/purchases/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [internal]
+      operationId: internalGetPurchase
+      security: [{ internalKey: [] }]
+      x-requirements: [NFR-02]
+      responses:
+        '200': { description: Purchase }
+  /internal/users/{userId}/purchases:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{24}$' } }
+    get:
+      tags: [internal]
+      operationId: internalListUserPurchases
+      summary: List a customer's purchases (used by knowledge-service to build assistant context)
+      security: [{ internalKey: [] }]
+      x-requirements: [CL-12, NFR-02]
+      x-business-rules: [BR-20]
+      responses:
+        '200': { description: Purchases of the user, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Purchase' } } } } }
+  /internal/purchases/{id}/activate:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [internal]
+      operationId: internalActivatePurchase
+      security: [{ internalKey: [] }]
+      x-requirements: [CL-07]
+      x-business-rules: [BR-09]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [paymentId]
+              properties:
+                paymentId: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        '200': { description: Activated purchase }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    internalKey: { type: apiKey, in: header, name: x-internal-key }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{24}$' } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: object, properties: { code: { type: string }, message: { type: string }, details: {}, correlationId: { type: string } } }
+    Category: { type: string, enum: [INDIVIDUAL, FAMILY_FLOATER, SENIOR_CITIZEN, CRITICAL_ILLNESS, TOP_UP], description: Health plan type }
+    PurchaseStatus: { type: string, enum: [PENDING_PAYMENT, ACTIVE, EXPIRED, CANCELLED] }
+    AddOn:
+      type: object
+      additionalProperties: false
+      required: [code, name, loadingPct]
+      properties:
+        code: { type: string, pattern: '^[A-Z0-9_]{2,30}$' }
+        name: { type: string, minLength: 2, maxLength: 100 }
+        description: { type: string, maxLength: 500 }
+        loadingPct: { type: number, minimum: 0, maximum: 100 }
+    PolicyInput:
+      type: object
+      additionalProperties: false
+      required: [code, name, category, description, ratePerThousand, minSumInsured, maxSumInsured, termOptions, minAge, maxAge]
+      properties:
+        code: { type: string, pattern: '^[A-Z0-9-]{3,20}$' }
+        name: { type: string, minLength: 3, maxLength: 120 }
+        category: { $ref: '#/components/schemas/Category' }
+        description: { type: string, minLength: 10, maxLength: 2000 }
+        features: { type: array, maxItems: 30, items: { type: string, maxLength: 200 } }
+        exclusions: { type: array, maxItems: 30, items: { type: string, maxLength: 200 } }
+        ratePerThousand: { type: number, minimum: 0.0001, maximum: 1000, description: Annual base premium per 1000 of sum insured }
+        minSumInsured: { type: integer, minimum: 1000 }
+        maxSumInsured: { type: integer, minimum: 1000 }
+        termOptions: { type: array, minItems: 1, maxItems: 10, uniqueItems: true, items: { type: integer, minimum: 1, maximum: 40 } }
+        minAge: { type: integer, minimum: 0, maximum: 100 }
+        maxAge: { type: integer, minimum: 0, maximum: 100 }
+        addOns: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/AddOn' } }
+        status: { type: string, enum: [ACTIVE, INACTIVE] }
+    Policy:
+      allOf:
+        - $ref: '#/components/schemas/PolicyInput'
+        - type: object
+          properties:
+            id: { type: string }
+            status: { type: string, enum: [ACTIVE, INACTIVE, RETIRED] }
+    PolicyPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Policy' } }
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+    Purchase:
+      type: object
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        policyId: { type: string }
+        policyName: { type: string }
+        category: { $ref: '#/components/schemas/Category' }
+        quoteId: { type: string }
+        policyNumber: { type: string }
+        sumInsured: { type: number }
+        termYears: { type: integer }
+        totalPremium: { type: number }
+        status: { $ref: '#/components/schemas/PurchaseStatus' }
+        startDate: { type: string, format: date-time }
+        endDate: { type: string, format: date-time }
+        paymentId: { type: string }

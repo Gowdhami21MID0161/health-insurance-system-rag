@@ -1,0 +1,247 @@
+openapi: 3.0.3
+info:
+  title: User Service
+  version: 1.0.0
+  description: Identity, authentication and customer management.
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+tags:
+  - name: auth
+  - name: profile
+  - name: admin
+  - name: internal
+paths:
+  /api/v1/auth/register:
+    post:
+      tags: [auth]
+      operationId: register
+      summary: Register a new customer
+      security: []
+      x-requirements: [CL-01]
+      x-business-rules: [BR-01]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201': { description: Registered, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Login (customers and admins)
+      security: []
+      x-requirements: [CL-02, AD-01]
+      x-business-rules: [BR-02, BR-03]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, minLength: 1, maxLength: 72 }
+      responses:
+        '200': { description: Authenticated, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '423': { $ref: '#/components/responses/Error' }
+  /api/v1/auth/refresh:
+    post:
+      tags: [auth]
+      operationId: refreshToken
+      security: []
+      x-requirements: [CL-02, AD-01]
+      x-business-rules: [BR-03]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string, minLength: 20, maxLength: 200 }
+      responses:
+        '200': { description: New tokens, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      x-requirements: [CL-02, AD-01]
+      responses:
+        '204': { description: Logged out; refresh tokens revoked }
+  /api/v1/users/me:
+    get:
+      tags: [profile]
+      operationId: getMe
+      x-requirements: [CL-02]
+      responses:
+        '200': { description: Current user, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+    patch:
+      tags: [profile]
+      operationId: updateMe
+      x-requirements: [CL-01]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                name: { type: string, minLength: 2, maxLength: 100 }
+                phone: { $ref: '#/components/schemas/Phone' }
+                address: { $ref: '#/components/schemas/Address' }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+  /api/v1/admin/customers:
+    get:
+      tags: [admin]
+      operationId: listCustomers
+      x-roles: [ADMIN]
+      x-requirements: [AD-03]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: status, in: query, schema: { type: string, enum: [ACTIVE, BLOCKED] } }
+      responses:
+        '200': { description: Page of customers, content: { application/json: { schema: { $ref: '#/components/schemas/UserPage' } } } }
+  /api/v1/admin/customers/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [admin]
+      operationId: getCustomer
+      x-roles: [ADMIN]
+      x-requirements: [AD-03]
+      responses:
+        '200': { description: Customer, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [admin]
+      operationId: updateCustomerStatus
+      x-roles: [ADMIN]
+      x-requirements: [AD-03]
+      x-business-rules: [BR-03]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { type: string, enum: [ACTIVE, BLOCKED] }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+  /api/v1/admin/reports/customers:
+    get:
+      tags: [admin]
+      operationId: customerReport
+      x-roles: [ADMIN]
+      x-requirements: [AD-09]
+      responses:
+        '200':
+          description: Customer statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer }
+                  active: { type: integer }
+                  blocked: { type: integer }
+                  newLast30Days: { type: integer }
+  /internal/users/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [internal]
+      operationId: internalGetUser
+      security:
+        - internalKey: []
+      x-requirements: [NFR-02]
+      responses:
+        '200': { description: User, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    internalKey: { type: apiKey, in: header, name: x-internal-key }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{24}$' } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: {}
+            correlationId: { type: string }
+    Phone: { type: string, pattern: '^\+?[0-9]{10,15}$' }
+    Address:
+      type: object
+      additionalProperties: false
+      properties:
+        line1: { type: string, maxLength: 200 }
+        city: { type: string, maxLength: 100 }
+        state: { type: string, maxLength: 100 }
+        postalCode: { type: string, maxLength: 12 }
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [name, email, password, phone, dateOfBirth]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 100 }
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 8, maxLength: 72 }
+        phone: { $ref: '#/components/schemas/Phone' }
+        dateOfBirth: { type: string, format: date }
+    User:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string }
+        phone: { type: string }
+        dateOfBirth: { type: string, format: date-time }
+        role: { type: string, enum: [CUSTOMER, ADMIN] }
+        status: { type: string, enum: [ACTIVE, BLOCKED] }
+        address: { $ref: '#/components/schemas/Address' }
+        createdAt: { type: string, format: date-time }
+    UserPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/User' } }
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+    AuthResponse:
+      type: object
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresIn: { type: string }
+        user: { $ref: '#/components/schemas/User' }

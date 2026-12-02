@@ -1,0 +1,234 @@
+openapi: 3.0.3
+info:
+  title: Knowledge Service
+  version: 1.0.0
+  description: >-
+    RAG insurance knowledge assistant. Admins manage policy documents (Azure Blob Storage + MongoDB metadata),
+    an ingestion pipeline indexes them in Azure AI Search (text-embedding-3-small vectors), and customers/admins
+    ask questions answered by GPT-4o strictly from retrieved passages, with citations.
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/assistant/ask:
+    post:
+      tags: [assistant]
+      operationId: askAssistant
+      summary: Ask the insurance assistant (grounded answer with citations)
+      x-roles: [CUSTOMER, ADMIN]
+      x-requirements: [CL-12, AD-11]
+      x-business-rules: [BR-16, BR-17, BR-20]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AskRequest' } } }
+      responses:
+        '200': { description: Answer, content: { application/json: { schema: { $ref: '#/components/schemas/AskResponse' } } } }
+        '429': { $ref: '#/components/responses/Error' }
+  /api/v1/assistant/context:
+    get:
+      tags: [assistant]
+      operationId: getAssistantContext
+      summary: The user context the assistant uses for prioritisation (role + purchased policies)
+      x-roles: [CUSTOMER, ADMIN]
+      x-requirements: [CL-12]
+      x-business-rules: [BR-20]
+      responses:
+        '200': { description: User context, content: { application/json: { schema: { $ref: '#/components/schemas/UserContext' } } } }
+  /api/v1/admin/documents:
+    get:
+      tags: [documents]
+      operationId: listDocuments
+      x-roles: [ADMIN]
+      x-requirements: [AD-10]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/DocumentStatus' } }
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/DocumentCategory' } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { description: Documents page, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentPage' } } } }
+    post:
+      tags: [documents]
+      operationId: uploadDocument
+      summary: Upload a PDF to Azure Blob Storage and start ingestion
+      x-roles: [ADMIN]
+      x-requirements: [AD-10]
+      x-business-rules: [BR-18, BR-19]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file, category]
+              properties:
+                file: { type: string, format: binary, description: 'PDF file, max 20 MB' }
+                category: { $ref: '#/components/schemas/DocumentCategory' }
+                planType: { $ref: '#/components/schemas/PlanType' }
+      responses:
+        '202': { description: 'Stored; ingestion started', content: { application/json: { schema: { $ref: '#/components/schemas/KnowledgeDocument' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/documents/{id}:
+    parameters: [{ $ref: '#/components/parameters/DocumentId' }]
+    get:
+      tags: [documents]
+      operationId: getDocument
+      x-roles: [ADMIN]
+      x-requirements: [AD-10]
+      responses:
+        '200': { description: Document, content: { application/json: { schema: { $ref: '#/components/schemas/KnowledgeDocument' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [documents]
+      operationId: deleteDocument
+      summary: Delete blob, index vectors and metadata
+      x-roles: [ADMIN]
+      x-requirements: [AD-10]
+      x-business-rules: [BR-21]
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/documents/{id}/reindex:
+    parameters: [{ $ref: '#/components/parameters/DocumentId' }]
+    post:
+      tags: [documents]
+      operationId: reindexDocument
+      x-roles: [ADMIN]
+      x-requirements: [AD-10]
+      x-business-rules: [BR-19]
+      responses:
+        '202': { description: Re-indexing started, content: { application/json: { schema: { $ref: '#/components/schemas/KnowledgeDocument' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/knowledge/search:
+    post:
+      tags: [knowledge]
+      operationId: searchKnowledge
+      summary: Hybrid search across all indexed documents (no LLM)
+      x-roles: [ADMIN]
+      x-requirements: [AD-11]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SearchRequest' } } }
+      responses:
+        '200': { description: Ranked passages, content: { application/json: { schema: { $ref: '#/components/schemas/SearchResponse' } } } }
+  /api/v1/admin/knowledge/status:
+    get:
+      tags: [knowledge]
+      operationId: knowledgeStatus
+      summary: Provider mode, index statistics and document counts
+      x-roles: [ADMIN]
+      x-requirements: [AD-10, AD-11]
+      responses:
+        '200': { description: Status }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    internalKey: { type: apiKey, in: header, name: x-internal-key }
+  parameters:
+    DocumentId: { name: id, in: path, required: true, schema: { type: string, pattern: '^[0-9a-f-]{36}$' } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: object, properties: { code: { type: string }, message: { type: string }, details: {}, correlationId: { type: string } } }
+    DocumentCategory: { type: string, enum: [PLAN_DOCUMENT, CLAIMS_GUIDE, COVERAGE_RULES, FAQ, GENERAL] }
+    PlanType: { type: string, enum: [INDIVIDUAL, FAMILY_FLOATER, SENIOR_CITIZEN, CRITICAL_ILLNESS, TOP_UP] }
+    DocumentStatus: { type: string, enum: [UPLOADED, PROCESSING, INDEXED, FAILED] }
+    AskRequest:
+      type: object
+      additionalProperties: false
+      required: [question]
+      properties:
+        question: { type: string, minLength: 3, maxLength: 1000 }
+        planType: { $ref: '#/components/schemas/PlanType' }
+    SearchRequest:
+      type: object
+      additionalProperties: false
+      required: [query]
+      properties:
+        query: { type: string, minLength: 2, maxLength: 500 }
+        category: { $ref: '#/components/schemas/DocumentCategory' }
+        planType: { $ref: '#/components/schemas/PlanType' }
+        top: { type: integer, minimum: 1, maximum: 20, default: 10 }
+    Citation:
+      type: object
+      properties:
+        n: { type: integer, description: 'Marker number used in the answer text, e.g. [1]' }
+        documentId: { type: string }
+        fileName: { type: string }
+        pageNumber: { type: integer }
+        section: { type: string }
+        snippet: { type: string }
+    UserContext:
+      type: object
+      properties:
+        role: { type: string, enum: [Client, Admin] }
+        name: { type: string }
+        policies:
+          type: array
+          items:
+            type: object
+            properties:
+              policy: { type: string }
+              planType: { $ref: '#/components/schemas/PlanType' }
+              status: { type: string }
+              policyNumber: { type: string }
+    AskResponse:
+      type: object
+      properties:
+        answer: { type: string }
+        grounded: { type: boolean }
+        citations: { type: array, items: { $ref: '#/components/schemas/Citation' } }
+        context: { $ref: '#/components/schemas/UserContext' }
+        mode: { type: string, enum: [azure, local] }
+    SearchResponse:
+      type: object
+      properties:
+        query: { type: string }
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              chunkId: { type: string }
+              documentId: { type: string }
+              fileName: { type: string }
+              pageNumber: { type: integer }
+              section: { type: string }
+              category: { type: string }
+              planType: { type: string }
+              text: { type: string }
+              score: { type: number }
+    KnowledgeDocument:
+      type: object
+      properties:
+        documentId: { type: string }
+        fileName: { type: string }
+        blobUrl: { type: string }
+        uploadDate: { type: string, format: date-time }
+        uploadedBy: { type: string }
+        category: { $ref: '#/components/schemas/DocumentCategory' }
+        planType: { $ref: '#/components/schemas/PlanType' }
+        status: { $ref: '#/components/schemas/DocumentStatus' }
+        sizeBytes: { type: integer }
+        pageCount: { type: integer }
+        chunkCount: { type: integer }
+        indexedAt: { type: string, format: date-time }
+        error: { type: string }
+    DocumentPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/KnowledgeDocument' } }
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }

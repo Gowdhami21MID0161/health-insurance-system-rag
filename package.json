@@ -1,0 +1,37 @@
+{
+  "name": "insurance-management-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Spec-Driven Insurance Management System (single insurer) - microservices monorepo",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "gateway",
+    "harness"
+  ],
+  "scripts": {
+    "start": "node scripts/start-all.mjs",
+    "harness": "node harness/run.mjs",
+    "harness:spec": "node harness/run.mjs --only=spec-lint,traceability,spec-drift",
+    "test": "node harness/run.mjs",
+    "dev:user": "node --watch services/user-service/src/index.js",
+    "dev:policy": "node --watch services/policy-service/src/index.js",
+    "dev:premium": "node --watch services/premium-service/src/index.js",
+    "dev:payment": "node --watch services/payment-service/src/index.js",
+    "dev:claims": "node --watch services/claims-service/src/index.js",
+    "dev:notification": "node --watch services/notification-service/src/index.js",
+    "dev:gateway": "node --watch gateway/src/index.js",
+    "context:sync": "node context/sync-context.mjs",
+    "knowledge:generate": "node scripts/generate-knowledge-docs.mjs",
+    "knowledge:load": "node scripts/load-knowledge-docs.mjs",
+    "dev:knowledge": "node --watch services/knowledge-service/src/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "mongodb-memory-server-core": "^10.1.2",
+    "pdfkit": "^0.15.2"
+  }
+}

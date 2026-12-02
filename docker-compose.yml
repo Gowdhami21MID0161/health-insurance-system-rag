@@ -1,0 +1,79 @@
+x-service: &service
+  build: { context: ., dockerfile: Dockerfile.service }
+  restart: unless-stopped
+  env_file: .env
+  depends_on: { mongo: { condition: service_healthy } }
+
+x-urls: &urls
+  MONGO_HOST: mongo
+  USER_SERVICE_URL: http://user-service:4001
+  POLICY_SERVICE_URL: http://policy-service:4002
+  PREMIUM_SERVICE_URL: http://premium-service:4003
+  PAYMENT_SERVICE_URL: http://payment-service:4004
+  CLAIMS_SERVICE_URL: http://claims-service:4005
+  NOTIFICATION_SERVICE_URL: http://notification-service:4006
+  KNOWLEDGE_SERVICE_URL: http://knowledge-service:4007
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  user-service:
+    <<: *service
+    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE_PATH: services/user-service } }
+    environment: { <<: *urls, PORT: 4001, MONGO_URI: "mongodb://mongo:27017/ims_users" }
+
+  policy-service:
+    <<: *service
+    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE_PATH: services/policy-service } }
+    environment: { <<: *urls, PORT: 4002, MONGO_URI: "mongodb://mongo:27017/ims_policies" }
+
+  premium-service:
+    <<: *service
+    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE_PATH: services/premium-service } }
+    environment: { <<: *urls, PORT: 4003, MONGO_URI: "mongodb://mongo:27017/ims_premiums" }
+
+  payment-service:
+    <<: *service
+    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE_PATH: services/payment-service } }
+    environment: { <<: *urls, PORT: 4004, MONGO_URI: "mongodb://mongo:27017/ims_payments" }
+
+  claims-service:
+    <<: *service
+    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE_PATH: services/claims-service } }
+    environment: { <<: *urls, PORT: 4005, MONGO_URI: "mongodb://mongo:27017/ims_claims" }
+
+  notification-service:
+    <<: *service
+    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE_PATH: services/notification-service } }
+    environment: { <<: *urls, PORT: 4006, MONGO_URI: "mongodb://mongo:27017/ims_notifications" }
+
+  knowledge-service:
+    <<: *service
+    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE_PATH: services/knowledge-service } }
+    environment: { <<: *urls, PORT: 4007, MONGO_URI: "mongodb://mongo:27017/ims_knowledge", RAG_LOCAL_DATA_DIR: /data/knowledge }
+    volumes: [knowledge-data:/data/knowledge]   # used only in local (non-Azure) mode
+
+  gateway:
+    <<: *service
+    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE_PATH: gateway } }
+    environment: { <<: *urls, PORT: 8080 }
+    depends_on: [user-service, policy-service, premium-service, payment-service, claims-service, notification-service, knowledge-service]
+    ports: ["8080:8080"]
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on: [gateway]
+    ports: ["3000:80"]
+
+volumes:
+  mongo-data:
+  knowledge-data:
