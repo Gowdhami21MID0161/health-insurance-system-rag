@@ -1,5 +1,5 @@
 // RAG verification: pure rule tests (BR-16..21) + an end-to-end ingestion → retrieval → grounded-answer
-// run over the 8 real knowledge-base PDFs using the local providers (no Azure, no network).
+// run over the 9 real knowledge-base PDFs using the local providers (no Azure, no network).
 import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -132,7 +132,7 @@ const providers = { mode: 'local', storage: memoryStorage(), embedder: localEmbe
 const settings = { retrieveTopK: 10, answerTopN: 5, minRelevance: 0.35 };
 const docs = manifest.map((m, i) => ({ documentId: `doc-${i}`, fileName: m.file, blobName: `doc-${i}/${m.file}`, category: m.category, planType: m.planType }));
 
-test('BR-19 ingestion pipeline indexes all 8 knowledge PDFs with page numbers', async () => {
+test('BR-19 ingestion pipeline indexes all 9 knowledge PDFs (incl. KYC guidelines) with page numbers', async () => {
   for (const d of docs) {
     await providers.storage.put(d.blobName, pdf(d.fileName));
     const r = await ingestDocument(d, providers);
@@ -140,7 +140,7 @@ test('BR-19 ingestion pipeline indexes all 8 knowledge PDFs with page numbers', 
   }
   const all = providers.index._all();
   assert.ok(all.every((c) => c.text.length <= 1000 && c.pageNumber >= 1 && c.embedding.length === localEmbedder.dimensions));
-  assert.equal(new Set(all.map((c) => c.fileName)).size, 8);
+  assert.equal(new Set(all.map((c) => c.fileName)).size, 9);
 });
 
 const admin = { role: 'Admin', policies: [] };

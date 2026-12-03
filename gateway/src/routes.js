@@ -1,7 +1,7 @@
 // Edge routing table: public path prefix -> owning microservice.
 // /internal/* is never routed (service-to-service only, NFR-02).
 export const ROUTES = [
-  { service: 'user', prefixes: ['/api/v1/auth', '/api/v1/users', '/api/v1/admin/customers', '/api/v1/admin/reports/customers'] },
+  { service: 'user', prefixes: ['/api/v1/auth', '/api/v1/users', '/api/v1/kyc', '/api/v1/admin/customers', '/api/v1/admin/reports/customers'] },
   { service: 'policy', prefixes: ['/api/v1/policies', '/api/v1/purchases', '/api/v1/admin/policies', '/api/v1/admin/purchases', '/api/v1/admin/reports/policies'] },
   { service: 'premium', prefixes: ['/api/v1/premiums'] },
   { service: 'payment', prefixes: ['/api/v1/payments', '/api/v1/admin/payments', '/api/v1/admin/reports/payments'] },

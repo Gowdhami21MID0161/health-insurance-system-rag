@@ -227,6 +227,33 @@ export const DOCUMENTS = [
       ]],
     ],
   },
+  {
+    file: 'KYCAndClaimRules.pdf', category: 'GENERAL', planType: null,
+    title: 'KYC Guidelines and Claim Approval Rules',
+    sections: [
+      ['1. KYC - Who Must Complete It', [
+        'Every policyholder must complete KYC (Know Your Customer) verification before a claim can be filed. KYC needs one photo identity proof and one address proof.',
+        'Acceptable photo identity proof: Aadhaar card, PAN card, passport, voter ID (EPIC) or driving licence.',
+        'Acceptable address proof: Aadhaar card, passport, voter ID, driving licence, an electricity, water, gas or telephone bill, a bank statement, a ration card or a registered rent agreement. Utility bills and bank statements must be less than 3 months old.',
+      ]],
+      ['2. KYC - How Documents Are Verified', [
+        'The name on every KYC document must match the name on the policyholder account, and the date of birth must match the date of birth given at registration. The policyholder must be at least 18 years old.',
+        'Aadhaar numbers have 12 digits, do not start with 0 or 1, and must pass the Verhoeff checksum. A PAN has the format AAAAA9999A and the fourth character is P for an individual. An Indian passport number is one letter followed by 7 digits. A voter ID (EPIC) number is 3 letters followed by 7 digits.',
+        'Documents must carry the issuer wording, for example Government of India and Unique Identification Authority of India on Aadhaar, or Income Tax Department and Permanent Account Number on a PAN card. Address proofs must show the full address with a 6-digit PIN code.',
+        'Document numbers are stored masked so only the last 4 characters are visible. Scanned images that cannot be read automatically are checked manually by the KYC team.',
+      ]],
+      ['3. Claim Amount Tiers', [
+        'Tier 1 - claims up to Rs 1,00,000 (1 lakh): standard review with the documents required for the claim type.',
+        'Tier 2 - claims above 1 lakh and up to 5 lakh (Rs 1,00,001 to Rs 5,00,000): senior claims review; a diagnosis or investigation report is also required.',
+        'Tier 3 - claims above 5 lakh (more than Rs 5,00,000): medical board review; a diagnosis or investigation report, a specialist doctor certificate and a cancelled cheque are also required.',
+      ]],
+      ['4. Repeat Claims', [
+        'If you claim again within 6 months - that is, a claim was already made on the same policy less than 6 months before the new incident - the new claim is not eligible.',
+        'If the previous claim was between 6 and 10 months before the new incident, the claim history is reviewed manually by the claims team before a decision.',
+        'Claims that were rejected, or that never completed their documents, do not count as previous claims.',
+      ]],
+    ],
+  },
 ];
 
 function render(doc) {

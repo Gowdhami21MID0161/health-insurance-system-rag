@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api.js';
 import { ErrorBox } from '../../components.jsx';
 
+const GUARDRAIL_LABEL = { PROMPT_INJECTION: 'Prompt injection', RECORD_ACCESS: 'Record access', PII: 'Personal data', OFF_TOPIC: 'Off topic', INVALID: 'Invalid question' };
+
 const FALLBACK = 'I could not find this information in the available policy documents.';
 
 /** Renders answer text, turning [1] / [1, 2] markers into citation chips. */
@@ -24,7 +26,7 @@ function Citations({ citations }) {
       {citations.map((c) => (
         <div key={c.n} className="citation" title={c.snippet}>
           <span className="cite-chip">{c.n}</span>
-          <span>📄 <b>{c.fileName}</b>{c.pageNumber ? ` · page ${c.pageNumber}` : ''}{c.section ? <span className="muted"> · {c.section}</span> : null}</span>
+          <span><b>{c.fileName}</b>{c.pageNumber ? ` · page ${c.pageNumber}` : ''}{c.section ? <span className="muted"> · {c.section}</span> : null}</span>
         </div>
       ))}
     </div>
@@ -47,7 +49,7 @@ export function AssistantChat({ suggestions, placeholder = 'Ask about your cover
     setMessages((m) => [...m, { role: 'user', text }]);
     try {
       const r = await api('/assistant/ask', { method: 'POST', body: { question: text } });
-      setMessages((m) => [...m, { role: 'assistant', text: r.answer, citations: r.citations, grounded: r.grounded, mode: r.mode }]);
+      setMessages((m) => [...m, { role: 'assistant', text: r.answer, citations: r.citations, grounded: r.grounded, mode: r.mode, guardrail: r.guardrail, validation: r.validation }]);
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
 
@@ -60,18 +62,29 @@ export function AssistantChat({ suggestions, placeholder = 'Ask about your cover
             <div className="chips">{suggestions.map((s) => <button key={s} className="chip" onClick={() => ask(s)}>{s}</button>)}</div>
           </div>
         )}
-        {messages.map((m, i) => (
+        {messages.map((m, i) => (m.role === 'assistant' && m.guardrail?.blocked ? (
+          <div key={i} className="bubble bubble-guardrail" role="note">
+            <div className="guardrail-head">Guardrail{m.guardrail.category && <span className="badge badge-warn">{GUARDRAIL_LABEL[m.guardrail.category] || m.guardrail.category.replace(/_/g, ' ')}</span>}</div>
+            <div className="answer-text">{m.guardrail.message || m.text}</div>
+          </div>
+        ) : (
           <div key={i} className={`bubble bubble-${m.role} ${m.role === 'assistant' && !m.grounded ? 'bubble-notfound' : ''}`}>
             {m.role === 'user' ? m.text : (
               <>
                 <AnswerText text={m.text} />
+                {m.validation && (m.validation.passed || m.validation.removedSentences > 0) && (
+                  <div className="verify-tags">
+                    {m.validation.passed && <span className="tag tag-ok">✓ Verified against policy documents</span>}
+                    {m.validation.removedSentences > 0 && <span className="tag tag-warn">{m.validation.removedSentences} unsupported statement{m.validation.removedSentences > 1 ? 's' : ''} removed</span>}
+                  </div>
+                )}
                 {m.text === FALLBACK && <p className="muted small">Try rephrasing, or contact support for questions outside the policy documents.</p>}
                 <Citations citations={m.citations} />
                 {m.mode === 'local' && <p className="muted small">Offline demo mode: answers are quoted directly from documents. Set OPENAI_API_KEY or configure Azure for generated answers.</p>}
               </>
             )}
           </div>
-        ))}
+        )))}
         {busy && <div className="bubble bubble-assistant typing">Searching policy documents…</div>}
         <div ref={endRef} />
       </div>
@@ -92,7 +105,7 @@ export default function Assistant() {
   const active = ctx?.policies?.filter((p) => p.status === 'ACTIVE') || [];
   return (
     <div className="narrow">
-      <h1>🩺 Insurance Assistant</h1>
+      <div className="page-head"><div><h1>Insurance Assistant</h1><p>Answers come from SecureLife policy documents, with sources.</p></div></div>
       {ctx && (
         <div className="context-banner">
           {active.length

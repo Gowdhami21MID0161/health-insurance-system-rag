@@ -48,7 +48,8 @@ services:
   claims-service:
     <<: *service
     build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE_PATH: services/claims-service } }
-    environment: { <<: *urls, PORT: 4005, MONGO_URI: "mongodb://mongo:27017/ims_claims" }
+    environment: { <<: *urls, PORT: 4005, MONGO_URI: "mongodb://mongo:27017/ims_claims", CLAIM_DOCUMENTS_DIR: /data/claims }
+    volumes: [claims-data:/data/claims]   # claim documents when Azure Blob is not configured
 
   notification-service:
     <<: *service
@@ -77,3 +78,4 @@ services:
 volumes:
   mongo-data:
   knowledge-data:
+  claims-data:

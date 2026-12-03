@@ -24,7 +24,7 @@ export default function Notifications() {
             <div key={n.id} className={`card notif ${n.read ? '' : 'unread'}`} onClick={() => !n.read && markRead(n.id)}>
               <div className="row-between"><b>{n.title}</b><span className="muted small">{dateTime(n.createdAt)}</span></div>
               <p>{n.message}</p>
-              {n.audience === 'ALL_CUSTOMERS' && <span className="muted small">📢 Announcement</span>}
+              {n.audience === 'ALL_CUSTOMERS' && <span className="muted small"><span className="badge badge-info">Announcement</span></span>}
             </div>
           ))}
           {data?.items.length === 0 && <div className="card empty">You're all caught up.</div>}

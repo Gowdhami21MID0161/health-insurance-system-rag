@@ -32,7 +32,7 @@ export const useAuth = () => useContext(AuthContext);
 export function RequireRole({ role, children }) {
   const { user } = useAuth();
   const loc = useLocation();
-  if (!user) return <Navigate to={role === 'ADMIN' ? '/admin/login' : '/login'} state={{ from: loc.pathname }} replace />;
+  if (!user) return <Navigate to={role === 'ADMIN' ? '/admin' : '/login'} state={{ from: loc.pathname }} replace />;
   if (user.role !== role) return <Navigate to={user.role === 'ADMIN' ? '/admin' : '/'} replace />;
   return children;
 }

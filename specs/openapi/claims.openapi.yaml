@@ -1,8 +1,11 @@
 openapi: 3.0.3
 info:
   title: Claims Service
-  version: 1.0.0
-  description: Health claim intake, adjudication workflow (state machine) and tracking.
+  version: 1.2.0
+  description: >-
+    Health claim intake, AI-assisted document analysis and assessment, adjudication workflow (state machine) and tracking.
+    The claim agent pre-checks the customer and policy, asks for the required documents, analyses each upload and
+    produces a rule-based eligibility assessment explained by a language model. Admins make the final decision.
 servers:
   - url: http://localhost:8080
 security:
@@ -19,15 +22,30 @@ paths:
     post:
       tags: [claims]
       operationId: submitClaim
+      summary: File a claim. It starts in DOCUMENTS_PENDING with the required document checklist.
       x-roles: [CUSTOMER]
-      x-requirements: [CL-09]
-      x-business-rules: [BR-10, BR-11, BR-14]
+      x-requirements: [CL-09, CL-13]
+      x-business-rules: [BR-10, BR-11, BR-14, BR-22, BR-26, BR-27]
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/ClaimRequest' } } }
       responses:
-        '201': { description: Submitted, content: { application/json: { schema: { $ref: '#/components/schemas/Claim' } } } }
+        '201': { description: Created in DOCUMENTS_PENDING, content: { application/json: { schema: { $ref: '#/components/schemas/Claim' } } } }
         '422': { $ref: '#/components/responses/Error' }
+  /api/v1/claims/precheck:
+    get:
+      tags: [claims]
+      operationId: claimPrecheck
+      summary: Claim agent pre-check of the customer's details and policy, with the required documents for a claim type
+      x-roles: [CUSTOMER]
+      x-requirements: [CL-13]
+      x-business-rules: [BR-10, BR-11, BR-22, BR-26, BR-27]
+      parameters:
+        - { name: purchaseId, in: query, required: true, schema: { type: string, pattern: '^[a-f0-9]{24}$' } }
+        - { name: claimType, in: query, schema: { $ref: '#/components/schemas/ClaimType' } }
+      responses:
+        '200': { description: Pre-check, content: { application/json: { schema: { $ref: '#/components/schemas/ClaimPrecheck' } } } }
+        '404': { $ref: '#/components/responses/Error' }
   /api/v1/claims/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
@@ -36,7 +54,66 @@ paths:
       x-roles: [CUSTOMER]
       x-requirements: [CL-10]
       responses:
-        '200': { description: Claim with timeline, content: { application/json: { schema: { $ref: '#/components/schemas/Claim' } } } }
+        '200': { description: 'Claim with timeline, documents and AI assessment', content: { application/json: { schema: { $ref: '#/components/schemas/Claim' } } } }
+  /api/v1/claims/{id}/documents:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [claims]
+      operationId: uploadClaimDocument
+      summary: Upload one supporting document (PDF, JPEG or PNG); it is analysed immediately
+      x-roles: [CUSTOMER]
+      x-requirements: [CL-13]
+      x-business-rules: [BR-23]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file, documentType]
+              properties:
+                file: { type: string, format: binary, description: 'PDF, JPEG or PNG, max 10 MB' }
+                documentType: { $ref: '#/components/schemas/DocumentType' }
+      responses:
+        '201': { description: Stored and analysed, content: { application/json: { schema: { $ref: '#/components/schemas/Claim' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/claims/{id}/documents/{docId}:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/DocId' }]
+    get:
+      tags: [claims]
+      operationId: getMyClaimDocument
+      summary: Download an uploaded document (owner only)
+      x-roles: [CUSTOMER]
+      x-requirements: [CL-13]
+      responses:
+        '200': { description: The original file }
+    delete:
+      tags: [claims]
+      operationId: removeClaimDocument
+      summary: Remove a wrongly uploaded document while the claim is DOCUMENTS_PENDING
+      x-roles: [CUSTOMER]
+      x-requirements: [CL-13]
+      x-business-rules: [BR-23]
+      responses:
+        '200': { description: Updated claim, content: { application/json: { schema: { $ref: '#/components/schemas/Claim' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/claims/{id}/assess:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [claims]
+      operationId: assessMyClaim
+      summary: Run the AI assessment. ELIGIBLE / NOT_ELIGIBLE submit the claim to the claims team; NEEDS_MORE_INFO keeps it open.
+      x-roles: [CUSTOMER]
+      x-requirements: [CL-13]
+      x-business-rules: [BR-12, BR-14, BR-22, BR-24, BR-27, BR-28, BR-31]
+      responses:
+        '200': { description: Claim with its assessment, content: { application/json: { schema: { $ref: '#/components/schemas/Claim' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
   /api/v1/admin/claims:
     get:
       tags: [admin]
@@ -49,15 +126,56 @@ paths:
         - $ref: '#/components/parameters/Limit'
       responses:
         '200': { description: Claims page }
+  /api/v1/admin/claims/insights:
+    get:
+      tags: [admin]
+      operationId: adminClaimInsights
+      summary: Approval patterns (area, tier, type, history), the historical approval model and a ranked approval list
+      x-roles: [ADMIN]
+      x-requirements: [AD-14]
+      x-business-rules: [BR-27, BR-28, BR-29]
+      responses:
+        '200': { description: Insights, content: { application/json: { schema: { $ref: '#/components/schemas/ClaimInsights' } } } }
+  /api/v1/admin/claims/model/train:
+    post:
+      tags: [admin]
+      operationId: adminTrainApprovalModel
+      summary: Retrain the advisory approval model on historical and newly decided claims
+      x-roles: [ADMIN]
+      x-requirements: [AD-14]
+      x-business-rules: [BR-29]
+      responses:
+        '200': { description: Trained model summary, content: { application/json: { schema: { $ref: '#/components/schemas/ApprovalModelSummary' } } } }
   /api/v1/admin/claims/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
       tags: [admin]
       operationId: adminGetClaim
       x-roles: [ADMIN]
-      x-requirements: [AD-05]
+      x-requirements: [AD-05, AD-12]
       responses:
         '200': { description: Claim, content: { application/json: { schema: { $ref: '#/components/schemas/Claim' } } } }
+  /api/v1/admin/claims/{id}/documents/{docId}:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/DocId' }]
+    get:
+      tags: [admin]
+      operationId: adminGetClaimDocument
+      summary: Download an uploaded document
+      x-roles: [ADMIN]
+      x-requirements: [AD-12]
+      responses:
+        '200': { description: The original file }
+  /api/v1/admin/claims/{id}/assess:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [admin]
+      operationId: adminReassessClaim
+      summary: Re-run the AI assessment (does not change the claim status)
+      x-roles: [ADMIN]
+      x-requirements: [AD-12]
+      x-business-rules: [BR-24]
+      responses:
+        '200': { description: Claim with refreshed assessment, content: { application/json: { schema: { $ref: '#/components/schemas/Claim' } } } }
   /api/v1/admin/claims/{id}/review:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post:
@@ -131,6 +249,7 @@ components:
     internalKey: { type: apiKey, in: header, name: x-internal-key }
   parameters:
     Id: { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{24}$' } }
+    DocId: { name: docId, in: path, required: true, schema: { type: string, pattern: '^[0-9a-f-]{36}$' } }
     Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
     Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
   responses:
@@ -142,14 +261,44 @@ components:
       type: object
       properties:
         error: { type: object, properties: { code: { type: string }, message: { type: string }, details: {}, correlationId: { type: string } } }
-    ClaimStatus: { type: string, enum: [SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED] }
+    ClaimStatus: { type: string, enum: [DOCUMENTS_PENDING, SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED] }
+    ClaimType: { type: string, enum: [HOSPITALIZATION, DAY_CARE, PRE_POST_HOSPITALIZATION, MATERNITY, CRITICAL_ILLNESS, OPD, AMBULANCE, OTHER] }
+    DocumentType:
+      type: string
+      enum: [ID_PROOF, DISCHARGE_SUMMARY, HOSPITAL_BILL, PAYMENT_RECEIPT, PRESCRIPTION, DIAGNOSTIC_REPORT, PHARMACY_BILL, DOCTOR_CERTIFICATE, AMBULANCE_BILL, FIR_MLC, CANCELLED_CHEQUE, OTHER]
+    AssessmentDecision: { type: string, enum: [ELIGIBLE, NOT_ELIGIBLE, NEEDS_MORE_INFO] }
+    CheckResult:
+      type: object
+      properties:
+        id: { type: string }
+        label: { type: string }
+        status: { type: string, enum: [PASS, WARN, FAIL, INFO] }
+        detail: { type: string }
+        outcome: { $ref: '#/components/schemas/AssessmentDecision' }
+    RequiredDocument:
+      type: object
+      properties:
+        type: { $ref: '#/components/schemas/DocumentType' }
+        label: { type: string }
+        hint: { type: string }
+        required: { type: boolean }
+        uploaded: { type: boolean }
+    ClaimPrecheck:
+      type: object
+      properties:
+        agentMessage: { type: string }
+        eligibleToFile: { type: boolean }
+        customer: { type: object }
+        policy: { type: object }
+        checks: { type: array, items: { $ref: '#/components/schemas/CheckResult' } }
+        requiredDocuments: { type: array, items: { $ref: '#/components/schemas/RequiredDocument' } }
     ClaimRequest:
       type: object
       additionalProperties: false
       required: [purchaseId, claimType, incidentDate, amount, description]
       properties:
         purchaseId: { type: string, pattern: '^[a-f0-9]{24}$' }
-        claimType: { type: string, enum: [HOSPITALIZATION, DAY_CARE, PRE_POST_HOSPITALIZATION, MATERNITY, CRITICAL_ILLNESS, OPD, AMBULANCE, OTHER] }
+        claimType: { $ref: '#/components/schemas/ClaimType' }
         incidentDate: { type: string, format: date }
         amount: { type: number, minimum: 1, maximum: 100000000 }
         description: { type: string, minLength: 20, maxLength: 5000 }
@@ -163,6 +312,121 @@ components:
             properties:
               name: { type: string, minLength: 1, maxLength: 200 }
               url: { type: string, format: uri, pattern: '^https://' }
+    SupportingDocument:
+      type: object
+      properties:
+        id: { type: string }
+        documentType: { $ref: '#/components/schemas/DocumentType' }
+        fileName: { type: string }
+        contentType: { type: string }
+        sizeBytes: { type: integer }
+        uploadedAt: { type: string, format: date-time }
+        analysis:
+          type: object
+          properties:
+            status: { type: string, enum: [ANALYZED, NEEDS_MANUAL_REVIEW] }
+            analyzer: { type: string }
+            detectedType: { $ref: '#/components/schemas/DocumentType' }
+            typeMatches: { type: boolean }
+            confidence: { type: number }
+            summary: { type: string }
+            fields: { type: object }
+            redFlags: { type: array, items: { type: string } }
+    Assessment:
+      type: object
+      properties:
+        decision: { $ref: '#/components/schemas/AssessmentDecision' }
+        recommendedAmount: { type: number }
+        summary: { type: string }
+        checks: { type: array, items: { $ref: '#/components/schemas/CheckResult' } }
+        adjustments: { type: array, items: { type: string } }
+        missingDocuments: { type: array, items: { $ref: '#/components/schemas/DocumentType' } }
+        concerns: { type: array, items: { type: string } }
+        policyEvidence: { type: array, items: { type: object } }
+        engine: { type: string }
+        assessedAt: { type: string, format: date-time }
+        tier:
+          type: object
+          properties:
+            level: { type: integer, enum: [1, 2, 3] }
+            label: { type: string }
+            reviewLevel: { type: string }
+        claimHistory:
+          type: object
+          properties:
+            previousClaims: { type: array, items: { type: object } }
+            monthsSinceLast: { type: number, nullable: true }
+            rule: { type: string }
+        approvalModel: { $ref: '#/components/schemas/ApprovalPrediction' }
+    ApprovalPrediction:
+      type: object
+      description: BR-29 advisory output, admin only.
+      properties:
+        probability: { type: number, minimum: 0, maximum: 1 }
+        band: { type: string, enum: [HIGH, MEDIUM, LOW] }
+        areaType: { type: string, enum: [URBAN, SEMI_URBAN, RURAL, UNKNOWN] }
+        modelVersion: { type: string }
+        factors:
+          type: array
+          items:
+            type: object
+            properties:
+              feature: { type: string }
+              label: { type: string }
+              effect: { type: number }
+        note: { type: string }
+    ApprovalModelSummary:
+      type: object
+      properties:
+        version: { type: string }
+        trainedAt: { type: string, format: date-time }
+        samples: { type: integer }
+        accuracy: { type: number }
+        auc: { type: number }
+        features:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              label: { type: string }
+              weight: { type: number }
+    PatternRow:
+      type: object
+      properties:
+        key: { type: string }
+        label: { type: string }
+        claims: { type: integer }
+        approvalRatePct: { type: number }
+        avgAmount: { type: number }
+    ClaimInsights:
+      type: object
+      properties:
+        model: { $ref: '#/components/schemas/ApprovalModelSummary' }
+        patterns:
+          type: object
+          properties:
+            byArea: { type: array, items: { $ref: '#/components/schemas/PatternRow' } }
+            byTier: { type: array, items: { $ref: '#/components/schemas/PatternRow' } }
+            byType: { type: array, items: { $ref: '#/components/schemas/PatternRow' } }
+            byHistory: { type: array, items: { $ref: '#/components/schemas/PatternRow' } }
+        approvalList:
+          type: array
+          items:
+            type: object
+            properties:
+              claimId: { type: string }
+              claimNumber: { type: string }
+              policyName: { type: string }
+              claimType: { type: string }
+              amount: { type: number }
+              status: { type: string }
+              areaType: { type: string }
+              tier: { type: integer }
+              aiDecision: { type: string, nullable: true }
+              probability: { type: number }
+              band: { type: string }
+        rules: { type: array, items: { type: string } }
     Claim:
       type: object
       properties:
@@ -171,12 +435,15 @@ components:
         userId: { type: string }
         purchaseId: { type: string }
         policyNumber: { type: string }
-        claimType: { type: string }
+        claimType: { $ref: '#/components/schemas/ClaimType' }
         incidentDate: { type: string, format: date-time }
         amount: { type: number }
         approvedAmount: { type: number }
         status: { $ref: '#/components/schemas/ClaimStatus' }
         rejectionReason: { type: string }
+        requiredDocuments: { type: array, items: { $ref: '#/components/schemas/RequiredDocument' } }
+        supportingDocuments: { type: array, items: { $ref: '#/components/schemas/SupportingDocument' } }
+        aiAssessment: { $ref: '#/components/schemas/Assessment' }
         timeline:
           type: array
           items:

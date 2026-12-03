@@ -25,7 +25,8 @@ test('BR-11 claim amount cannot exceed remaining sum insured', () => {
 
 test('BR-12 state machine allows only specified transitions', () => {
   const all = Object.keys(TRANSITIONS);
-  const allowed = new Set(['SUBMITTED>UNDER_REVIEW', 'SUBMITTED>REJECTED', 'UNDER_REVIEW>APPROVED', 'UNDER_REVIEW>REJECTED']);
+  const allowed = new Set(['DOCUMENTS_PENDING>SUBMITTED', 'SUBMITTED>UNDER_REVIEW', 'SUBMITTED>REJECTED', 'UNDER_REVIEW>APPROVED', 'UNDER_REVIEW>REJECTED']);
+  assert.throws(() => transition({ status: 'DOCUMENTS_PENDING', amount: 10 }, 'APPROVED', { approvedAmount: 5 }), (e) => e.rule === 'BR-12', 'admins cannot decide a claim still waiting for documents');
   for (const from of all) for (const to of all) assert.equal(canTransition(from, to), allowed.has(`${from}>${to}`), `${from} -> ${to}`);
   assert.throws(() => transition({ status: 'SUBMITTED', amount: 10 }, 'APPROVED', { approvedAmount: 5 }), (e) => e instanceof TransitionError && e.rule === 'BR-12');
   assert.throws(() => transition({ status: 'APPROVED', amount: 10 }, 'REJECTED', { reason: 'x'.repeat(20) }), (e) => e.rule === 'BR-12');

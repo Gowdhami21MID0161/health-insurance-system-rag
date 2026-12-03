@@ -6,6 +6,26 @@ const refreshTokenSchema = new mongoose.Schema({
   expiresAt: { type: Date, required: true },
 }, { _id: false });
 
+// BR-25: one uploaded KYC document. Numbers are stored masked; the original file lives in private storage.
+const kycDocumentSchema = new mongoose.Schema({
+  id: { type: String, required: true },
+  documentType: { type: String, required: true },
+  fileName: String,
+  contentType: String,
+  sizeBytes: Number,
+  blobName: String,
+  contentHash: String,
+  uploadedAt: Date,
+  status: { type: String, enum: ['VERIFIED', 'REJECTED', 'MANUAL_REVIEW'] },
+  autoStatus: { type: String, enum: ['VERIFIED', 'REJECTED', 'MANUAL_REVIEW'] }, // result of the automatic checks, kept while an admin rejection overrides status
+  score: Number,
+  maskedNumber: String,
+  source: String,
+  extracted: mongoose.Schema.Types.Mixed,
+  checks: [mongoose.Schema.Types.Mixed],
+  proves: [String],
+}, { _id: false });
+
 const userSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
@@ -19,6 +39,16 @@ const userSchema = new mongoose.Schema({
   lockUntil: { type: Date, select: false },
   refreshTokens: { type: [refreshTokenSchema], select: false, default: [] },
   lastLoginAt: Date,
+  kyc: {
+    status: { type: String, enum: ['NOT_STARTED', 'PENDING', 'AWAITING_APPROVAL', 'VERIFIED', 'REJECTED', 'MANUAL_REVIEW'], default: 'NOT_STARTED', index: true },
+    areaType: { type: String, default: null },
+    city: String,
+    pincode: String,
+    verifiedAt: Date,
+    review: { decision: String, note: String, at: Date, by: String },
+    guidelines: { type: [mongoose.Schema.Types.Mixed], default: [] },
+    documents: { type: [kycDocumentSchema], default: [] },
+  },
 }, { timestamps: true });
 
 userSchema.plugin(toJSONPlugin);
@@ -28,6 +58,9 @@ userSchema.set('toJSON', {
     ret.id = String(ret._id);
     delete ret._id; delete ret.passwordHash; delete ret.refreshTokens;
     delete ret.failedLoginAttempts; delete ret.lockUntil;
+    ret.kycStatus = ret.kyc?.status || 'NOT_STARTED';
+    ret.areaType = ret.kyc?.areaType || null;
+    delete ret.kyc; // documents are served only through the KYC endpoints
     return ret;
   },
 });

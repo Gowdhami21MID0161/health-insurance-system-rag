@@ -25,7 +25,8 @@
     "context:sync": "node context/sync-context.mjs",
     "knowledge:generate": "node scripts/generate-knowledge-docs.mjs",
     "knowledge:load": "node scripts/load-knowledge-docs.mjs",
-    "dev:knowledge": "node --watch services/knowledge-service/src/index.js"
+    "dev:knowledge": "node --watch services/knowledge-service/src/index.js",
+    "claims:samples": "node scripts/generate-sample-claim-docs.mjs"
   },
   "engines": {
     "node": ">=20"

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { money } from '../../api.js';
 import { useApi, ErrorBox, Loading } from '../../components.jsx';
 
@@ -29,8 +30,12 @@ export default function Dashboard() {
   const c = customers.data; const p = policies.data; const pay = payments.data; const cl = claims.data;
   return (
     <>
-      <h1>Dashboard</h1>
+      <div className="page-head"><div><h1>Dashboard</h1><p>Business overview across customers, policies, payments and claims.</p></div></div>
       {all.map((x, i) => <ErrorBox key={i} error={x.error} />)}
+      <div className="card insight-link">
+        <div><h3>Approval Insights</h3><p>Approval patterns by area, amount tier, claim type and history, plus the advisory approval model.</p></div>
+        <Link className="btn btn-sm" to="/admin/insights">Open Approval Insights</Link>
+      </div>
       {c && pay && cl && p && (<>
         <div className="kpis">
           <Kpi label="Customers" value={c.total} sub={`${c.newLast30Days} new in 30 days · ${c.blocked} blocked`} />
@@ -39,7 +44,7 @@ export default function Dashboard() {
           <Kpi label="Claims pending" value={cl.pendingCount} sub={`${cl.approvalRatePct}% approval rate`} />
           <Kpi label="Claims paid out" value={money(cl.totalApprovedAmount)} sub={cl.avgDecisionHours != null ? `avg decision ${cl.avgDecisionHours} h` : 'no decisions yet'} />
         </div>
-        {pay.reconciliationRequired > 0 && <div className="alert alert-error">⚠️ {pay.reconciliationRequired} payment(s) need reconciliation (captured but not activated).</div>}
+        {pay.reconciliationRequired > 0 && <div className="alert alert-error">{pay.reconciliationRequired} payment(s) need reconciliation (captured but not activated).</div>}
         <div className="two-col">
           <div className="card"><h3>Premium written by plan type</h3><Bars rows={p.salesByCategory} labelKey="category" valueKey="premiumWritten" format={money} /></div>
           <div className="card"><h3>Monthly revenue</h3><Bars rows={pay.monthlyRevenue} labelKey="month" valueKey="revenue" format={money} /></div>

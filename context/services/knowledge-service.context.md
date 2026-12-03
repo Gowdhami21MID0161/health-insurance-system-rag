@@ -37,11 +37,11 @@ Delete  : index vectors → blob → metadata (BR-21)
 
 <!-- AUTO-GENERATED:operations START (npm run context:sync) -->
 
-Spec: `specs/openapi/knowledge.openapi.yaml` (v1.0.0)
+Spec: `specs/openapi/knowledge.openapi.yaml` (v1.1.0)
 
 | operationId | Endpoint | Access | Requirements | Rules |
 |---|---|---|---|---|
-| `askAssistant` | `POST /api/v1/assistant/ask` | CUSTOMER, ADMIN | CL-12, AD-11 | BR-16, BR-17, BR-20 |
+| `askAssistant` | `POST /api/v1/assistant/ask` | CUSTOMER, ADMIN | CL-12, AD-11 | BR-16, BR-17, BR-20, BR-30, BR-31 |
 | `getAssistantContext` | `GET /api/v1/assistant/context` | CUSTOMER, ADMIN | CL-12 | BR-20 |
 | `listDocuments` | `GET /api/v1/admin/documents` | ADMIN | AD-10 | — |
 | `uploadDocument` | `POST /api/v1/admin/documents` | ADMIN | AD-10 | BR-18, BR-19 |
@@ -50,5 +50,10 @@ Spec: `specs/openapi/knowledge.openapi.yaml` (v1.0.0)
 | `reindexDocument` | `POST /api/v1/admin/documents/{id}/reindex` | ADMIN | AD-10 | BR-19 |
 | `searchKnowledge` | `POST /api/v1/admin/knowledge/search` | ADMIN | AD-11 | — |
 | `knowledgeStatus` | `GET /api/v1/admin/knowledge/status` | ADMIN | AD-10, AD-11 | — |
+| `internalRetrievePassages` | `POST /internal/knowledge/retrieve` | internal | NFR-02, CL-13 | BR-24 |
 
 <!-- AUTO-GENERATED:operations END -->
+
+## Guardrails and answer validation (BR-30, BR-31)
+- `src/domain/guardrails.js` (pure): `validateQuestion` runs in `askAssistant` before retrieval (PROMPT_INJECTION, RECORD_ACCESS for customers, PII, OFF_TOPIC, INVALID) and returns a fixed message with no model call; `validateAnswer` runs in `retriever.answerQuestion` after `groundAnswer` and removes sentences whose figures or policy numbers are not supported by the cited passages, masks identifiers, and falls back to the BR-16 answer when no cited sentence remains.
+- `docs/knowledge-base/KYCAndClaimRules.pdf` (category GENERAL) holds the KYC guidelines, amount tiers and repeat-claim rule used by RAG.

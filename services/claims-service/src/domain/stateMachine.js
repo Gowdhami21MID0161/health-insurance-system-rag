@@ -1,9 +1,10 @@
 // BR-12 claim state machine, BR-13 decision data, BR-14 audit timeline. Pure.
 export const CLAIM_STATUS = Object.freeze({
-  SUBMITTED: 'SUBMITTED', UNDER_REVIEW: 'UNDER_REVIEW', APPROVED: 'APPROVED', REJECTED: 'REJECTED',
+  DOCUMENTS_PENDING: 'DOCUMENTS_PENDING', SUBMITTED: 'SUBMITTED', UNDER_REVIEW: 'UNDER_REVIEW', APPROVED: 'APPROVED', REJECTED: 'REJECTED',
 });
 
 export const TRANSITIONS = Object.freeze({
+  DOCUMENTS_PENDING: ['SUBMITTED'], // only via the customer's AI assessment (BR-24)
   SUBMITTED: ['UNDER_REVIEW', 'REJECTED'],
   UNDER_REVIEW: ['APPROVED', 'REJECTED'],
   APPROVED: [],

@@ -22,7 +22,7 @@ function StatusCard({ status }) {
   if (!status) return null;
   return (
     <div className={`card kb-status ${status.mode === 'azure' ? '' : 'kb-local'}`}>
-      <div><span className="muted small">Mode</span><b>{status.mode === 'azure' ? '☁️ Azure' : status.mode === 'openai' ? '🤖 OpenAI API + local search' : '💻 Local (offline)'}</b></div>
+      <div><span className="muted small">Mode</span><b>{status.mode === 'azure' ? 'Azure' : status.mode === 'openai' ? 'OpenAI API + local search' : 'Local (offline)'}</b></div>
       <div><span className="muted small">Indexed chunks</span><b>{status.index?.chunks ?? '—'}</b></div>
       <div><span className="muted small">Documents</span><b>{Object.values(status.documents || {}).reduce((a, b) => a + b, 0)}</b></div>
       <div><span className="muted small">Queue</span><b>{status.pendingJobs}</b></div>
@@ -97,7 +97,7 @@ function Documents({ onChanged }) {
             {data?.items.map((d) => (
               <tr key={d.documentId}>
                 <td>
-                  <div className="nowrap">📄 <b>{d.fileName}</b></div>
+                  <div className="nowrap"><b>{d.fileName}</b></div>
                   <div className="muted small">{CATEGORIES[d.category]}{d.planType ? ` · ${PLAN_LABEL[d.planType]}` : ''}</div>
                   {d.error && <div className="small text-danger">{d.error}</div>}
                 </td>
@@ -149,7 +149,7 @@ function Search() {
           {res.results.map((r, i) => (
             <div key={r.chunkId} className="card passage">
               <div className="row-between">
-                <b>#{i + 1} 📄 {r.fileName}{r.pageNumber ? ` · page ${r.pageNumber}` : ''}</b>
+                <b>#{i + 1} · {r.fileName}{r.pageNumber ? ` · page ${r.pageNumber}` : ''}</b>
                 <span className="muted small">{CATEGORIES[r.category]}{r.planType ? ` · ${PLAN_LABEL[r.planType]}` : ''} · score {r.score}</span>
               </div>
               {r.section && <div className="muted small">{r.section}</div>}

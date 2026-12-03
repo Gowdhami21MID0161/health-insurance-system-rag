@@ -1,4 +1,4 @@
-version: 1.0.0
+version: 1.2.0
 rules:
   - id: BR-01
     title: Password policy
@@ -35,7 +35,7 @@ rules:
     rule: Claimed amount must not exceed sum insured minus amounts already approved on that purchase.
   - id: BR-12
     title: Claim state machine
-    rule: SUBMITTED -> UNDER_REVIEW | REJECTED; UNDER_REVIEW -> APPROVED | REJECTED; APPROVED and REJECTED are terminal.
+    rule: DOCUMENTS_PENDING -> SUBMITTED (only by the customer's AI assessment); SUBMITTED -> UNDER_REVIEW | REJECTED; UNDER_REVIEW -> APPROVED | REJECTED; APPROVED and REJECTED are terminal.
   - id: BR-13
     title: Claim decision data
     rule: Rejection requires a reason (min 10 chars); approved amount must be > 0 and <= claimed amount.
@@ -63,3 +63,33 @@ rules:
   - id: BR-21
     title: Document deletion
     rule: Deleting a document removes its blob, every chunk vector in the search index and its metadata record.
+  - id: BR-22
+    title: Required claim documents
+    rule: Every claim type has a required document list (photo ID proof for all types, plus e.g. discharge summary and final hospital bill for hospitalisation, diagnosis report and doctor's certificate for critical illness). A claim stays DOCUMENTS_PENDING and cannot be assessed until one document of every required type is uploaded.
+  - id: BR-23
+    title: Claim document upload and analysis
+    rule: Only PDF, JPEG or PNG files (checked by content, not just extension) up to 10 MB are accepted, at most 15 per claim, only by the claim owner and only while the claim is DOCUMENTS_PENDING. Each file is analysed into structured data (detected type, patient, hospital, doctor, dates, diagnosis, procedures, bill total). Aadhaar, PAN and other ID numbers are masked to their last 4 characters before anything is stored or sent to a language model.
+  - id: BR-24
+    title: AI claim assessment
+    rule: The assessment decision (ELIGIBLE, NOT_ELIGIBLE or NEEDS_MORE_INFO) and the estimated payable amount come only from deterministic policy checks - coverage period, waiting periods, permanent exclusions, plan and add-on cover, name match, bill total versus claimed amount, sub-limits, co-payment, deductible and remaining sum insured. The language model only explains the result and adds concerns for the claims team; it never changes the decision. NEEDS_MORE_INFO keeps the claim in DOCUMENTS_PENDING; ELIGIBLE and NOT_ELIGIBLE move it to SUBMITTED. The AI never approves or rejects a claim; only an admin can.
+  - id: BR-25
+    title: KYC document verification
+    rule: "A customer completes KYC by uploading a photo ID (Aadhaar, PAN, passport, voter ID or driving licence) and an address proof (Aadhaar, passport, voter ID, driving licence or a utility bill / ration card / bank statement). Files are PDF, JPEG or PNG up to 10 MB, at most 10 per customer. Every document is verified by pattern matching (document number format, Aadhaar Verhoeff checksum, PAN 4th character P for individuals, 6-digit PIN code) and keyword matching (issuer keywords such as Government of India / Unique Identification Authority / Income Tax Department), and the name and date of birth must match the customer profile. A document passes only when all mandatory checks pass; unreadable documents go to MANUAL_REVIEW. When both the identity and address requirements are met by passing documents the KYC status becomes AWAITING_APPROVAL; automatic checks never verify KYC. KYC becomes VERIFIED only when a human admin approves it (the admin may also approve or reject after reviewing failed or manual-review documents), and an approval needs at least one uploaded document. When an admin rejects KYC, every current document is marked REJECTED with the reviewer's note, the customer is asked to complete KYC again (remove the rejected documents and upload new ones, which are verified again), and a new upload clears the previous decision; a file identical to an earlier copy can be uploaded again only if that copy was rejected. If the admin approves instead, the automatic results of the documents are restored. Document numbers are stored masked to their last 4 characters. A language model may only transcribe image text; it never decides."
+  - id: BR-26
+    title: KYC before claims
+    rule: A claim can be opened only by a customer whose KYC status is VERIFIED. The claim pre-check shows a failing KYC check otherwise.
+  - id: BR-27
+    title: Claim amount tiers
+    rule: "Claims are tiered by amount. Tier 1 up to Rs 1,00,000 - standard review with the claim type's required documents. Tier 2 from Rs 1,00,001 to Rs 5,00,000 - senior review, and a diagnosis / investigation report becomes required. Tier 3 above Rs 5,00,000 - medical board review, and a diagnosis / investigation report, a specialist doctor's certificate and a cancelled cheque become required."
+  - id: BR-28
+    title: Repeat claim cooling period
+    rule: "If the same customer has another claim on the same policy (not rejected and not still awaiting documents) whose incident date is less than 6 months before this claim's incident date, the claim is NOT_ELIGIBLE. Between 6 and 10 months it is flagged for manual review of the claim history. Older or no previous claims pass."
+  - id: BR-29
+    title: Historical approval model (advisory)
+    rule: "A logistic-regression model trained on historical decided claims (claim amount tier, claim type, policy age, previous claims in the last 6 and 10 months, document completeness, rule-engine decision and the customer's area type URBAN / SEMI_URBAN / RURAL derived from the KYC address) gives admins an approval probability, its top factors and approval patterns by area, tier, type and history. It is advisory only - it never changes the BR-24 decision and it is never shown to customers."
+  - id: BR-30
+    title: Assistant input guardrails
+    rule: "Every question is validated before retrieval. Blocked with a guardrail message and no model call - prompt injection or jailbreak attempts (ignore previous instructions, reveal the system prompt, act as / developer mode), requests for another person's records (other customers, emails, policy numbers the user does not hold), questions containing personal identifiers (card numbers, Aadhaar, PAN, passwords, OTPs) and questions unrelated to health insurance. Customers can only get answers about their own policies and records."
+  - id: BR-31
+    title: Answer validation (anti-hallucination)
+    rule: "Before an answer is returned every sentence is validated against the passages it cites - each figure (amounts, percentages, day / month / year counts) must appear in a cited passage, and policy numbers must belong to the asking customer. Unsupported sentences are removed; if no cited sentence survives the reply is the BR-16 fallback. Personal identifiers are masked in answers. Language-model output used for claim and KYC documents is likewise kept only when the value can be found in the document text."

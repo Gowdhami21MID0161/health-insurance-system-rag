@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Knowledge Service
-  version: 1.0.0
+  version: 1.1.0
   description: >-
     RAG insurance knowledge assistant. Admins manage policy documents (Azure Blob Storage + MongoDB metadata),
     an ingestion pipeline indexes them in Azure AI Search (text-embedding-3-small vectors), and customers/admins
@@ -18,7 +18,7 @@ paths:
       summary: Ask the insurance assistant (grounded answer with citations)
       x-roles: [CUSTOMER, ADMIN]
       x-requirements: [CL-12, AD-11]
-      x-business-rules: [BR-16, BR-17, BR-20]
+      x-business-rules: [BR-16, BR-17, BR-20, BR-30, BR-31]
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/AskRequest' } } }
@@ -124,6 +124,28 @@ paths:
       x-requirements: [AD-10, AD-11]
       responses:
         '200': { description: Status }
+  /internal/knowledge/retrieve:
+    post:
+      tags: [internal]
+      operationId: internalRetrievePassages
+      summary: Retrieve the most relevant policy passages (used by the claims AI assessment to ground its explanation)
+      security: [{ internalKey: [] }]
+      x-requirements: [NFR-02, CL-13]
+      x-business-rules: [BR-24]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [query]
+              properties:
+                query: { type: string, minLength: 2, maxLength: 1000 }
+                planType: { $ref: '#/components/schemas/PlanType' }
+                top: { type: integer, minimum: 1, maximum: 10, default: 5 }
+      responses:
+        '200': { description: Ranked passages, content: { application/json: { schema: { $ref: '#/components/schemas/SearchResponse' } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -191,6 +213,20 @@ components:
         citations: { type: array, items: { $ref: '#/components/schemas/Citation' } }
         context: { $ref: '#/components/schemas/UserContext' }
         mode: { type: string, enum: [azure, local] }
+        guardrail:
+          type: object
+          description: BR-30 input guardrail result. When blocked, no retrieval or model call happened.
+          properties:
+            blocked: { type: boolean }
+            category: { type: string, nullable: true, enum: [PROMPT_INJECTION, RECORD_ACCESS, PII, OFF_TOPIC, INVALID, null] }
+            message: { type: string }
+        validation:
+          type: object
+          description: BR-31 answer validation against the cited passages.
+          properties:
+            passed: { type: boolean }
+            issues: { type: array, items: { type: string } }
+            removedSentences: { type: integer }
     SearchResponse:
       type: object
       properties:

@@ -5,6 +5,20 @@ const timelineSchema = new mongoose.Schema({
   status: String, at: Date, actorId: String, actorRole: String, note: String,
 }, { _id: false });
 
+const supportingDocumentSchema = new mongoose.Schema({
+  id: { type: String, required: true },
+  documentType: { type: String, required: true },
+  fileName: String,
+  contentType: String,
+  sizeBytes: Number,
+  blobName: String,
+  contentHash: String,
+  pageCount: Number,
+  textPreview: String, // masked (BR-23)
+  uploadedAt: Date,
+  analysis: { type: mongoose.Schema.Types.Mixed },
+}, { _id: false });
+
 const claimSchema = new mongoose.Schema({
   claimNumber: { type: String, required: true, unique: true },
   userId: { type: String, required: true, index: true },
@@ -17,7 +31,10 @@ const claimSchema = new mongoose.Schema({
   approvedAmount: Number,
   description: { type: String, required: true },
   documents: [{ _id: false, name: String, url: String }],
-  status: { type: String, enum: ['SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED'], default: 'SUBMITTED', index: true },
+  supportingDocuments: { type: [supportingDocumentSchema], default: [] },
+  aiAssessment: { type: mongoose.Schema.Types.Mixed },
+  assessmentCount: { type: Number, default: 0 },
+  status: { type: String, enum: ['DOCUMENTS_PENDING', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED'], default: 'DOCUMENTS_PENDING', index: true },
   rejectionReason: String,
   decidedAt: Date,
   timeline: [timelineSchema],

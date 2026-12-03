@@ -5,6 +5,7 @@ import {
   BadRequest, Unauthorized, NotFound, Conflict, AppError, RuleViolation, notify,
 } from '@ims/common';
 import { User } from './models/User.js';
+import { kycHandlers } from './kyc/handlers.js';
 import { passwordViolations, loginBlockReason, afterFailedLogin, ageOn } from './domain/rules.js';
 
 const BCRYPT_ROUNDS = 12;
@@ -23,6 +24,7 @@ async function issueTokens(user) {
 }
 
 export const handlers = {
+  ...kycHandlers,
   async register(req, res) {
     const { name, email, password, phone, dateOfBirth } = req.body;
     const v = passwordViolations(password);

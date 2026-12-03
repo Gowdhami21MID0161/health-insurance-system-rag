@@ -39,6 +39,9 @@ npm start
 | http://localhost:5173 | Customer home and the admin sign-in form |
 | http://localhost:8080/health/services | Service health |
 
+admin@ims.local / Admin@12345
+
+
 **MongoDB:** if one is already running on `localhost:27017`, it is used. Otherwise a private MongoDB is downloaded once (a few hundred MB) and its data is kept in `.data/mongo`. To use MongoDB Atlas instead, create a `.env` file with
 `MONGO_BASE_URL=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/?retryWrites=true&w=majority`.
 

@@ -19,7 +19,7 @@
 
 <!-- AUTO-GENERATED:operations START (npm run context:sync) -->
 
-Spec: `specs/openapi/user.openapi.yaml` (v1.0.0)
+Spec: `specs/openapi/user.openapi.yaml` (v1.1.0)
 
 | operationId | Endpoint | Access | Requirements | Rules |
 |---|---|---|---|---|
@@ -33,6 +33,20 @@ Spec: `specs/openapi/user.openapi.yaml` (v1.0.0)
 | `getCustomer` | `GET /api/v1/admin/customers/{id}` | ADMIN | AD-03 | — |
 | `updateCustomerStatus` | `PATCH /api/v1/admin/customers/{id}` | ADMIN | AD-03 | BR-03 |
 | `customerReport` | `GET /api/v1/admin/reports/customers` | ADMIN | AD-09 | — |
+| `getMyKyc` | `GET /api/v1/kyc` | CUSTOMER | CL-14 | BR-25 |
+| `uploadKycDocument` | `POST /api/v1/kyc/documents` | CUSTOMER | CL-14 | BR-25, BR-31 |
+| `getMyKycDocument` | `GET /api/v1/kyc/documents/{docId}` | CUSTOMER | CL-14 | — |
+| `removeKycDocument` | `DELETE /api/v1/kyc/documents/{docId}` | CUSTOMER | CL-14 | BR-25 |
+| `adminGetCustomerKyc` | `GET /api/v1/admin/customers/{id}/kyc` | ADMIN | AD-13 | BR-25 |
+| `adminReviewKyc` | `POST /api/v1/admin/customers/{id}/kyc/review` | ADMIN | AD-13 | BR-25, BR-26 |
+| `adminGetKycDocument` | `GET /api/v1/admin/customers/{id}/kyc/documents/{docId}` | ADMIN | AD-13 | — |
 | `internalGetUser` | `GET /internal/users/{id}` | internal | NFR-02 | — |
 
 <!-- AUTO-GENERATED:operations END -->
+
+## KYC (CL-14, AD-13, BR-25/26)
+
+- Automatic checks never verify KYC: passing identity + address documents set status AWAITING_APPROVAL; only an admin review (adminReviewKyc VERIFIED) makes it VERIFIED. On boot, reconcileKycStatuses() moves older automatic VERIFIED records (no admin decision) back to AWAITING_APPROVAL.
+- Rules: `src/domain/kyc.js` (pure) - pattern matching (Aadhaar Verhoeff, PAN `AAAPx9999x` with P, passport, EPIC, DL, 6-digit PIN), keyword matching (issuer wording), name / DOB match with the profile, utility bills < 90 days, urban / semi-urban / rural classification of the address (`classifyArea`, a BR-29 model feature).
+- I/O: `src/kyc/io.js` - private storage (Azure Blob container `KYC_DOCUMENTS_CONTAINER`, default `kyc-documents`, else `.data/kyc-documents`), PDF text via unpdf, optional AI transcription of images (never auto-verified: MANUAL_REVIEW), KYC guidelines retrieved from knowledge-service (`/internal/knowledge/retrieve`).
+- Handlers: `src/kyc/handlers.js`. Numbers are stored masked; `User.toJSON` exposes only `kycStatus` and `areaType`. Claims-service reads `kycStatus` via `internalGetUser` to enforce BR-26.

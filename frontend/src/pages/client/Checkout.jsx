@@ -40,7 +40,7 @@ export default function Checkout() {
   if (purchase.status === 'ACTIVE') {
     return (
       <div className="card success-card">
-        <div className="big">🎉</div>
+        <div className="big text-ok" aria-hidden="true">✓</div>
         <h1>You're covered!</h1>
         <p>{purchase.policyName} is active.</p>
         <p>Policy number <b>{purchase.policyNumber}</b> · valid {date(purchase.startDate)} – {date(purchase.endDate)}</p>
@@ -71,7 +71,7 @@ export default function Checkout() {
           {method === 'UPI' && <Field label="UPI ID" hint="ids starting with 'fail' are declined in the sandbox"><input required placeholder="name@bank" value={upiId} onChange={(e) => setUpiId(e.target.value)} /></Field>}
           {method === 'NETBANKING' && <Field label="Bank"><select value={bankCode} onChange={(e) => setBankCode(e.target.value)}>{['HDFC', 'ICICI', 'SBI', 'AXIS', 'KOTAK'].map((b) => <option key={b}>{b}</option>)}</select></Field>}
           <button className="btn btn-block btn-accent" disabled={busy || purchase.status !== 'PENDING_PAYMENT'}>{busy ? 'Processing…' : `Pay ${money(purchase.totalPremium)}`}</button>
-          <p className="muted small">🔒 Card details go straight to the payment gateway. We store only the brand and last 4 digits.</p>
+          <p className="muted small">Card details go straight to the payment gateway. We store only the brand and last 4 digits.</p>
         </form>
       </section>
       <aside className="card">

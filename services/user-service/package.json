@@ -4,10 +4,17 @@
   "private": true,
   "type": "module",
   "main": "src/app.js",
-  "scripts": { "start": "node src/index.js", "dev": "node --watch src/index.js" },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
   "dependencies": {
     "@ims/common": "1.0.0",
     "mongoose": "^8.9.0",
-    "bcryptjs": "^2.4.3"
+    "bcryptjs": "^2.4.3",
+    "@azure/storage-blob": "^12.26.0",
+    "multer": "^2.0.2",
+    "openai": "^4.77.0",
+    "unpdf": "^0.12.1"
   }
 }

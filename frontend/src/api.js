@@ -54,6 +54,16 @@ export async function api(path, { method = 'GET', body, headers = {}, retry = tr
   return data;
 }
 
+/** Open an authenticated file (e.g. an uploaded claim document) in a new tab. */
+export async function openFile(path) {
+  const win = window.open('', '_blank'); // open synchronously so pop-up blockers allow it
+  const res = await fetch(`/api/v1${path}`, { headers: session?.accessToken ? { authorization: `Bearer ${session.accessToken}` } : {} });
+  if (!res.ok) { win?.close(); throw new ApiError(res.status, await res.json().catch(() => null)); }
+  const url = URL.createObjectURL(await res.blob());
+  if (win) win.location.href = url; else window.location.href = url;
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 export const qs = (o) => {
   const p = new URLSearchParams(Object.entries(o).filter(([, v]) => v !== '' && v !== undefined && v !== null));
   const s = p.toString();

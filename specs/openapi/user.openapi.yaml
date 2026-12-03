@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: User Service
-  version: 1.0.0
+  version: 1.1.0
   description: Identity, authentication and customer management.
 servers:
   - url: http://localhost:8080
@@ -11,6 +11,7 @@ tags:
   - name: auth
   - name: profile
   - name: admin
+  - name: kyc
   - name: internal
 paths:
   /api/v1/auth/register:
@@ -166,6 +167,107 @@ paths:
                   active: { type: integer }
                   blocked: { type: integer }
                   newLast30Days: { type: integer }
+  /api/v1/kyc:
+    get:
+      tags: [kyc]
+      operationId: getMyKyc
+      summary: My KYC status, documents and their verification checks
+      x-roles: [CUSTOMER]
+      x-requirements: [CL-14]
+      x-business-rules: [BR-25]
+      responses:
+        '200': { description: KYC record, content: { application/json: { schema: { $ref: '#/components/schemas/Kyc' } } } }
+  /api/v1/kyc/documents:
+    post:
+      tags: [kyc]
+      operationId: uploadKycDocument
+      summary: Upload one KYC document (PDF, JPEG or PNG); it is verified immediately
+      x-roles: [CUSTOMER]
+      x-requirements: [CL-14]
+      x-business-rules: [BR-25, BR-31]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file, documentType]
+              properties:
+                file: { type: string, format: binary, description: 'PDF, JPEG or PNG, max 10 MB' }
+                documentType: { $ref: '#/components/schemas/KycDocumentType' }
+      responses:
+        '201': { description: Stored and verified, content: { application/json: { schema: { $ref: '#/components/schemas/Kyc' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/kyc/documents/{docId}:
+    parameters: [{ $ref: '#/components/parameters/DocId' }]
+    get:
+      tags: [kyc]
+      operationId: getMyKycDocument
+      summary: Download my uploaded KYC document
+      x-roles: [CUSTOMER]
+      x-requirements: [CL-14]
+      responses:
+        '200': { description: The original file }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [kyc]
+      operationId: removeKycDocument
+      summary: Remove a KYC document (not allowed once KYC is VERIFIED)
+      x-roles: [CUSTOMER]
+      x-requirements: [CL-14]
+      x-business-rules: [BR-25]
+      responses:
+        '200': { description: Updated KYC, content: { application/json: { schema: { $ref: '#/components/schemas/Kyc' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/customers/{id}/kyc:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [admin]
+      operationId: adminGetCustomerKyc
+      x-roles: [ADMIN]
+      x-requirements: [AD-13]
+      x-business-rules: [BR-25]
+      responses:
+        '200': { description: KYC record, content: { application/json: { schema: { $ref: '#/components/schemas/Kyc' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/customers/{id}/kyc/review:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [admin]
+      operationId: adminReviewKyc
+      summary: Approve or reject a customer's KYC (manual review)
+      x-roles: [ADMIN]
+      x-requirements: [AD-13]
+      x-business-rules: [BR-25, BR-26]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [VERIFIED, REJECTED] }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Updated KYC, content: { application/json: { schema: { $ref: '#/components/schemas/Kyc' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/customers/{id}/kyc/documents/{docId}:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/DocId' }]
+    get:
+      tags: [admin]
+      operationId: adminGetKycDocument
+      x-roles: [ADMIN]
+      x-requirements: [AD-13]
+      responses:
+        '200': { description: The original file }
+        '404': { $ref: '#/components/responses/Error' }
   /internal/users/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -183,6 +285,7 @@ components:
     internalKey: { type: apiKey, in: header, name: x-internal-key }
   parameters:
     Id: { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{24}$' } }
+    DocId: { name: docId, in: path, required: true, schema: { type: string, pattern: '^[0-9a-f-]{36}$' } }
     Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
     Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
   responses:
@@ -230,7 +333,61 @@ components:
         role: { type: string, enum: [CUSTOMER, ADMIN] }
         status: { type: string, enum: [ACTIVE, BLOCKED] }
         address: { $ref: '#/components/schemas/Address' }
+        kycStatus: { $ref: '#/components/schemas/KycStatus' }
+        areaType: { type: string, nullable: true }
         createdAt: { type: string, format: date-time }
+    KycDocumentType: { type: string, enum: [AADHAAR, PAN, PASSPORT, VOTER_ID, DRIVING_LICENCE, ADDRESS_PROOF] }
+    KycStatus: { type: string, enum: [NOT_STARTED, PENDING, AWAITING_APPROVAL, VERIFIED, REJECTED, MANUAL_REVIEW] }
+    KycCheck:
+      type: object
+      properties:
+        id: { type: string }
+        label: { type: string }
+        status: { type: string, enum: [PASS, FAIL, WARN, INFO] }
+        detail: { type: string }
+    KycDocument:
+      type: object
+      properties:
+        id: { type: string }
+        documentType: { $ref: '#/components/schemas/KycDocumentType' }
+        fileName: { type: string }
+        contentType: { type: string }
+        sizeBytes: { type: integer }
+        uploadedAt: { type: string, format: date-time }
+        status: { type: string, enum: [VERIFIED, REJECTED, MANUAL_REVIEW] }
+        score: { type: integer, minimum: 0, maximum: 100 }
+        maskedNumber: { type: string, nullable: true }
+        extracted: { type: object }
+        checks: { type: array, items: { $ref: '#/components/schemas/KycCheck' } }
+    Kyc:
+      type: object
+      properties:
+        status: { $ref: '#/components/schemas/KycStatus' }
+        summary: { type: string }
+        areaType: { type: string, nullable: true }
+        city: { type: string, nullable: true }
+        pincode: { type: string, nullable: true }
+        verifiedAt: { type: string, format: date-time, nullable: true }
+        reviewNote: { type: string, nullable: true }
+        requirements:
+          type: array
+          items:
+            type: object
+            properties:
+              key: { type: string, enum: [IDENTITY, ADDRESS] }
+              label: { type: string }
+              satisfied: { type: boolean }
+              satisfiedBy: { type: string, nullable: true }
+        documents: { type: array, items: { $ref: '#/components/schemas/KycDocument' } }
+        guidelines:
+          type: array
+          items:
+            type: object
+            properties:
+              n: { type: integer }
+              fileName: { type: string }
+              pageNumber: { type: integer }
+              snippet: { type: string }
     UserPage:
       type: object
       properties:

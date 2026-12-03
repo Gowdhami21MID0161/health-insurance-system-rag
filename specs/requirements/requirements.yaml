@@ -74,7 +74,20 @@ requirements:
       - Every answer cites document name and page number (BR-17).
       - Retrieval prioritises the customer's purchased policies, then claim guides, then general documents (BR-20).
       - When the documents do not contain the answer the assistant replies exactly "I could not find this information in the available policy documents."
+  - id: CL-13
+    actor: CUSTOMER
+    title: AI-assisted claim filing
+    acceptance:
+      - Before filing, the claim agent reviews the customer's personal details and the selected policy (status, coverage period, remaining sum insured, waiting period) and lists the documents required for the claim type (BR-22).
+      - The customer uploads each document; every document is analysed and its extracted data is shown back (BR-23).
+      - The customer submits the claim for AI assessment and sees the decision, the checks performed, the estimated payable amount and any missing documents (BR-24).
   # ---------------- Admin module ----------------
+  - id: CL-14
+    actor: CUSTOMER
+    title: Complete KYC
+    acceptance:
+      - Customer uploads a photo ID and an address proof; each document is verified with pattern and keyword matching, name and date of birth matching and KYC guidelines retrieved from the policy documents (BR-25).
+      - Customer sees every check, the masked document number, extracted details and the overall KYC status; documents that pass the checks wait for admin approval, and claims need VERIFIED KYC (BR-26).
   - id: AD-01
     actor: ADMIN
     title: Admin login
@@ -134,6 +147,23 @@ requirements:
     acceptance:
       - Search all indexed documents with hybrid (keyword + vector) retrieval and category / plan filters.
       - Ask the assistant questions across all documents (e.g. "Which policies cover maternity?") with citations.
+  - id: AD-12
+    actor: ADMIN
+    title: Review AI claim assessment
+    acceptance:
+      - Admin sees the AI assessment of a claim (decision, checks, estimated payable amount, concerns and cited policy wording), every uploaded document with its extracted data, and can download the original files.
+      - Admin can re-run the assessment; the final approve / reject decision always stays with the admin (BR-24).
+  - id: AD-13
+    actor: ADMIN
+    title: Review customer KYC
+    acceptance:
+      - Admin sees each customer's KYC status, area type, documents with their checks, can open the original files and can approve or reject KYC with a note; only an admin approval makes KYC VERIFIED, and customers whose documents passed the checks are listed as AWAITING_APPROVAL (BR-25).
+  - id: AD-14
+    actor: ADMIN
+    title: Claim approval insights
+    acceptance:
+      - Admin sees approval patterns by area type (urban, semi-urban, rural), amount tier, claim type and claim history, the historical approval model with its accuracy, and a ranked approval list of open claims (BR-27, BR-28, BR-29).
+      - Admin can retrain the model on historical and newly decided claims.
   # ---------------- Non-functional ----------------
   - id: NFR-01
     crossCutting: true   # verified by generated harness tests, not by a single operation

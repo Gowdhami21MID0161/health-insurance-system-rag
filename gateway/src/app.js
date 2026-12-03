@@ -45,7 +45,7 @@ export function buildGateway() {
   const proxies = Object.fromEntries(ROUTES.map(({ service }) => [service, createProxyMiddleware({
     target: config.services[service],
     changeOrigin: true,
-    proxyTimeout: service === 'knowledge' ? 90_000 : 15_000, // LLM answers and 20 MB uploads take longer
+    proxyTimeout: ['knowledge', 'claims', 'user'].includes(service) ? 120_000 : 15_000, // LLM answers, document analysis and uploads take longer
     on: {
       proxyReq(proxyReq) {
         proxyReq.removeHeader('x-internal-key'); // clients can never impersonate a service

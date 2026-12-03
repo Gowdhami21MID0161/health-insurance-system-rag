@@ -11,6 +11,7 @@ import { DOCUMENT_STATUS } from './domain/constants.js';
 import { enqueueIngestion, pendingJobs } from './ingestion/queue.js';
 import { buildUserContext } from './retrieval/userContext.js';
 import { answerQuestion } from './retrieval/retriever.js';
+import { validateQuestion } from './domain/guardrails.js';
 
 // ---------------------------------------------------------------- helpers
 function receiveFile(req, res) {
@@ -50,6 +51,11 @@ export const handlers = {
     checkRateLimit(req.user.id);
     const providers = getProviders();
     const context = await buildUserContext(req.user);
+    const guardrail = validateQuestion(req.body.question, context); // BR-30: before any retrieval or model call
+    if (guardrail.blocked) {
+      audit('ASSISTANT_GUARDRAIL_BLOCKED', { category: guardrail.category, questionChars: req.body.question.length });
+      return res.json({ answer: guardrail.message, grounded: false, citations: [], context, mode: providers.mode, guardrail });
+    }
     const result = await answerQuestion({
       question: req.body.question.trim(),
       context,
@@ -59,7 +65,7 @@ export const handlers = {
     });
     logger.info({ grounded: result.grounded, citations: result.citations.length, ...result.retrieval, questionChars: req.body.question.length }, 'assistant answered');
     const { retrieval, ...answer } = result;
-    res.json({ ...answer, context, mode: providers.mode });
+    res.json({ ...answer, context, mode: providers.mode, guardrail });
   },
 
   async getAssistantContext(req, res) {
@@ -140,6 +146,22 @@ export const handlers = {
     const { embedder, index } = getProviders();
     const [vector] = await embedder.embed([query]);
     const results = await index.search({ text: query, vector, filter: { category, planType }, top });
+    res.json({
+      query,
+      results: results.map((r) => ({
+        chunkId: r.chunkId, documentId: r.documentId, fileName: r.fileName, pageNumber: r.pageNumber,
+        section: r.section, category: r.category, planType: r.planType || undefined, text: r.text,
+        score: Math.round((r.relevance || 0) * 10000) / 10000,
+      })),
+    });
+  },
+
+  /** Service-to-service: policy wording for the claims AI assessment (BR-24). */
+  async internalRetrievePassages(req, res) {
+    const { query, planType, top = 5 } = req.body;
+    const { embedder, index } = getProviders();
+    const [vector] = await embedder.embed([query]);
+    const results = await index.search({ text: query, vector, filter: planType ? { planType } : {}, top });
     res.json({
       query,
       results: results.map((r) => ({

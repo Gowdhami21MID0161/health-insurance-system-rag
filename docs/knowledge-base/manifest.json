@@ -38,5 +38,10 @@
     "file": "FAQ.pdf",
     "category": "FAQ",
     "planType": null
+  },
+  {
+    "file": "KYCAndClaimRules.pdf",
+    "category": "GENERAL",
+    "planType": null
   }
 ]

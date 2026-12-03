@@ -2,6 +2,7 @@
 import { rerank } from '../domain/reranker.js';
 import { buildMessages } from '../domain/promptBuilder.js';
 import { groundAnswer, fallback } from '../domain/citations.js';
+import { validateAnswer } from '../domain/guardrails.js';
 
 export async function retrievePassages({ question, context, filter = {}, providers, topK = 10, topN = 5 }) {
   const [vector] = await providers.embedder.embed([question]);
@@ -26,5 +27,12 @@ export async function answerQuestion({ question, context, filter, providers, set
     return { ...fallback(), retrieval: { candidates: candidateCount, used: 0 } };
   }
   const raw = await providers.answerer.generate(buildMessages({ question, passages, context }), { question, passages });
-  return { ...groundAnswer(raw, passages), retrieval: { candidates: candidateCount, used: passages.length } };
+  const grounded = groundAnswer(raw, passages);
+  const retrieval = { candidates: candidateCount, used: passages.length };
+  if (!grounded.grounded) return { ...grounded, retrieval };
+  // BR-31: drop sentences whose figures / policy numbers are not supported by the cited passages
+  const v = validateAnswer(grounded.answer, passages, context);
+  const validation = { passed: v.passed, issues: v.issues, removedSentences: v.removedSentences };
+  if (!v.hasCitation) return { ...fallback(), validation, retrieval };
+  return { ...groundAnswer(v.answer, passages), validation, retrieval };
 }
