@@ -520,7 +520,7 @@ flowchart LR
     end
 ```
 
-* One backend image recipe (`Dockerfile.service`, build arg `SERVICE_PATH`), with a non-root user and production-only dependencies.
+* One Dockerfile per microservice (`services/<name>/Dockerfile`, `gateway/Dockerfile`, `frontend/Dockerfile`): two-stage builds that install only that service's production dependencies, run as a non-root user and have a health check.
 * Liveness: `/health`. Readiness: `/ready` (Mongo connected). Gateway aggregation: `/health/services`.
 * Stateless services scale horizontally. Rate-limit state should move to Redis when the gateway has more than one replica.
 

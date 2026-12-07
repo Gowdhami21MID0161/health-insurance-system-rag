@@ -1,0 +1,15 @@
+# Optional override: keep uploaded files on Docker volumes instead of Azure Blob Storage.
+# Use it when Azure Storage is not set up or not reachable:
+#   docker compose -f docker-compose.yml -f docker-compose.local-storage.yml up -d
+# Files then live in the user-data, claims-data and knowledge-data volumes.
+
+x-local-storage: &local-storage
+  AZURE_STORAGE_CONNECTION_STRING: ""
+
+services:
+  user-service:
+    environment: *local-storage
+  claims-service:
+    environment: *local-storage
+  knowledge-service:
+    environment: *local-storage

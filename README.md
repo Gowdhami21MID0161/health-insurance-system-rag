@@ -59,13 +59,35 @@ npm run knowledge:load
 * **Admins:** **Knowledge Base** in the sidebar. Upload, view, re-index and delete PDFs; search all documents; ask across all plans.
 * Without API keys it runs in **local mode** (offline, quoted answers). Set `OPENAI_API_KEY` in `.env` for generated answers using local search, or configure the full Azure stack. See [docs/AZURE_SETUP.md](docs/AZURE_SETUP.md).
 
-## Alternative: Docker
+## Alternative: Docker (one container per microservice)
+
+Every microservice has its own Dockerfile: `services/<name>/Dockerfile`, `gateway/Dockerfile` and `frontend/Dockerfile`.
+Backend images are two-stage builds that install only that service's production dependencies, run as a non-root user and report health on `/health`. They are built from the repository root because every service also needs `packages/common` and `specs/`.
 
 ```bash
-cp .env.example .env        # then change the secrets
-docker compose up --build
+cp .env.example .env                 # then change the secrets (never baked into images)
+docker compose build                 # builds ims/ims-<service>:1.0.0 for all 9 images
+docker compose up -d                 # starts mongo + 7 services + gateway + frontend
+docker compose ps                    # every container should show (healthy)
+API_URL=http://localhost:8080 npm run knowledge:load   # first run only: index the policy PDFs
 ```
-The site is then on http://localhost:3000. The admin sign-in form is on the home page.
+
+**Push the images to Docker Hub** (hub.docker.com), so any machine can pull and run them:
+
+```bash
+docker login                                   # sign in with your Docker Hub account
+DOCKERHUB_USER=<your-docker-hub-username> docker compose build
+DOCKERHUB_USER=<your-docker-hub-username> docker compose push   # uploads all 9 images
+# on another machine: DOCKERHUB_USER=<name> docker compose pull && docker compose up -d
+```
+
+* Customer site: http://localhost:3000 · staff console: http://localhost:3000/admin · API: http://localhost:8080
+* Port 8080 or 3000 taken? `GATEWAY_PORT=8081 FRONTEND_PORT=3001 docker compose up -d`
+* No Azure Storage? Keep uploaded files on Docker volumes instead:
+  `docker compose -f docker-compose.yml -f docker-compose.local-storage.yml up -d`
+* Build or run one service on its own:
+  `docker build -f services/claims-service/Dockerfile -t ims/claims-service:1.0.0 .`
+* Logs: `docker compose logs -f claims-service` · stop: `docker compose down` (data volumes are kept)
 
 ## Verification (Harness)
 
@@ -90,7 +112,7 @@ packages/common/       spec engine · JWT/RBAC guard · validation · logger/aud
 services/<name>/src/   app.js · index.js · handlers.js · domain/ (pure rules) · models/
 gateway/               edge: helmet, CORS, rate limits, routing, header stripping
 frontend/              React + Vite SPA (client + /admin), nginx config, Dockerfile
-docker-compose.yml     mongo + 6 services + gateway + frontend
+docker-compose.yml     mongo + 7 services + gateway + frontend (one container each)
 ```
 
 ## Service ports

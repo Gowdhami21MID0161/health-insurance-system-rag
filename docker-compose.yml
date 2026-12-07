@@ -1,11 +1,22 @@
+# SecureLife insurance system - one container per microservice.
+#
+#   docker compose build          # build all images (<DOCKERHUB_USER or ims>/ims-<service>:<IMAGE_TAG or 1.0.0>)
+#   docker compose push           # push them to hub.docker.com (run `docker login` and set DOCKERHUB_USER first)
+#   docker compose up -d          # start every container in the background
+#   docker compose ps             # status + health of each container
+#   docker compose logs -f claims-service
+#   docker compose down           # stop and remove containers (data volumes are kept)
+#
+# Open http://localhost:3000 (customer site), http://localhost:3000/admin (staff), API at http://localhost:8080.
+# Secrets and Azure settings come from .env (never baked into images).
+
 x-service: &service
-  build: { context: ., dockerfile: Dockerfile.service }
   restart: unless-stopped
   env_file: .env
   depends_on: { mongo: { condition: service_healthy } }
 
 x-urls: &urls
-  MONGO_HOST: mongo
+  NODE_ENV: production
   USER_SERVICE_URL: http://user-service:4001
   POLICY_SERVICE_URL: http://policy-service:4002
   PREMIUM_SERVICE_URL: http://premium-service:4003
@@ -17,6 +28,7 @@ x-urls: &urls
 services:
   mongo:
     image: mongo:7
+    container_name: ims-mongo
     restart: unless-stopped
     volumes: [mongo-data:/data/db]
     healthcheck:
@@ -27,55 +39,75 @@ services:
 
   user-service:
     <<: *service
-    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE_PATH: services/user-service } }
+    image: ${DOCKERHUB_USER:-ims}/ims-user-service:${IMAGE_TAG:-1.0.0}
+    container_name: ims-user-service
+    build: { context: ., dockerfile: services/user-service/Dockerfile }
     environment: { <<: *urls, PORT: 4001, MONGO_URI: "mongodb://mongo:27017/ims_users" }
+    volumes: [user-data:/data]          # KYC files when Azure Blob is not configured
 
   policy-service:
     <<: *service
-    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE_PATH: services/policy-service } }
+    image: ${DOCKERHUB_USER:-ims}/ims-policy-service:${IMAGE_TAG:-1.0.0}
+    container_name: ims-policy-service
+    build: { context: ., dockerfile: services/policy-service/Dockerfile }
     environment: { <<: *urls, PORT: 4002, MONGO_URI: "mongodb://mongo:27017/ims_policies" }
 
   premium-service:
     <<: *service
-    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE_PATH: services/premium-service } }
+    image: ${DOCKERHUB_USER:-ims}/ims-premium-service:${IMAGE_TAG:-1.0.0}
+    container_name: ims-premium-service
+    build: { context: ., dockerfile: services/premium-service/Dockerfile }
     environment: { <<: *urls, PORT: 4003, MONGO_URI: "mongodb://mongo:27017/ims_premiums" }
 
   payment-service:
     <<: *service
-    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE_PATH: services/payment-service } }
+    image: ${DOCKERHUB_USER:-ims}/ims-payment-service:${IMAGE_TAG:-1.0.0}
+    container_name: ims-payment-service
+    build: { context: ., dockerfile: services/payment-service/Dockerfile }
     environment: { <<: *urls, PORT: 4004, MONGO_URI: "mongodb://mongo:27017/ims_payments" }
 
   claims-service:
     <<: *service
-    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE_PATH: services/claims-service } }
-    environment: { <<: *urls, PORT: 4005, MONGO_URI: "mongodb://mongo:27017/ims_claims", CLAIM_DOCUMENTS_DIR: /data/claims }
-    volumes: [claims-data:/data/claims]   # claim documents when Azure Blob is not configured
+    image: ${DOCKERHUB_USER:-ims}/ims-claims-service:${IMAGE_TAG:-1.0.0}
+    container_name: ims-claims-service
+    build: { context: ., dockerfile: services/claims-service/Dockerfile }
+    environment: { <<: *urls, PORT: 4005, MONGO_URI: "mongodb://mongo:27017/ims_claims" }
+    volumes: [claims-data:/data]        # claim documents when Azure Blob is not configured
 
   notification-service:
     <<: *service
-    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE_PATH: services/notification-service } }
+    image: ${DOCKERHUB_USER:-ims}/ims-notification-service:${IMAGE_TAG:-1.0.0}
+    container_name: ims-notification-service
+    build: { context: ., dockerfile: services/notification-service/Dockerfile }
     environment: { <<: *urls, PORT: 4006, MONGO_URI: "mongodb://mongo:27017/ims_notifications" }
 
   knowledge-service:
     <<: *service
-    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE_PATH: services/knowledge-service } }
-    environment: { <<: *urls, PORT: 4007, MONGO_URI: "mongodb://mongo:27017/ims_knowledge", RAG_LOCAL_DATA_DIR: /data/knowledge }
-    volumes: [knowledge-data:/data/knowledge]   # used only in local (non-Azure) mode
+    image: ${DOCKERHUB_USER:-ims}/ims-knowledge-service:${IMAGE_TAG:-1.0.0}
+    container_name: ims-knowledge-service
+    build: { context: ., dockerfile: services/knowledge-service/Dockerfile }
+    environment: { <<: *urls, PORT: 4007, MONGO_URI: "mongodb://mongo:27017/ims_knowledge" }
+    volumes: [knowledge-data:/data]     # policy PDFs + local search index in local (non-Azure) mode
 
   gateway:
     <<: *service
-    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE_PATH: gateway } }
+    image: ${DOCKERHUB_USER:-ims}/ims-gateway:${IMAGE_TAG:-1.0.0}
+    container_name: ims-gateway
+    build: { context: ., dockerfile: gateway/Dockerfile }
     environment: { <<: *urls, PORT: 8080 }
     depends_on: [user-service, policy-service, premium-service, payment-service, claims-service, notification-service, knowledge-service]
-    ports: ["8080:8080"]
+    ports: ["${GATEWAY_PORT:-8080}:8080"]   # host port configurable: GATEWAY_PORT=8081 docker compose up -d
 
   frontend:
+    image: ${DOCKERHUB_USER:-ims}/ims-frontend:${IMAGE_TAG:-1.0.0}
+    container_name: ims-frontend
     build: ./frontend
     restart: unless-stopped
     depends_on: [gateway]
-    ports: ["3000:80"]
+    ports: ["${FRONTEND_PORT:-3000}:80"]
 
 volumes:
   mongo-data:
-  knowledge-data:
+  user-data:
   claims-data:
+  knowledge-data:
