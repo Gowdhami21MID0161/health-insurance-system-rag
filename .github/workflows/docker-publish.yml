@@ -1,0 +1,62 @@
+name: Build and push Docker images
+
+on:
+  push:
+    branches: [main]        # every push to main
+  workflow_dispatch:        # adds a "Run workflow" button on GitHub
+
+permissions:
+  contents: read
+
+jobs:
+  # ---- CI: make sure the code works before building images ----
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npm run harness
+
+  # ---- CD: build one image per microservice and push it to Docker Hub ----
+  docker:
+    needs: test             # runs only if the tests passed
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: user-service,         file: services/user-service/Dockerfile,         context: . }
+          - { name: policy-service,       file: services/policy-service/Dockerfile,       context: . }
+          - { name: premium-service,      file: services/premium-service/Dockerfile,      context: . }
+          - { name: payment-service,      file: services/payment-service/Dockerfile,      context: . }
+          - { name: claims-service,       file: services/claims-service/Dockerfile,       context: . }
+          - { name: notification-service, file: services/notification-service/Dockerfile, context: . }
+          - { name: knowledge-service,    file: services/knowledge-service/Dockerfile,    context: . }
+          - { name: gateway,              file: gateway/Dockerfile,                       context: . }
+          - { name: frontend,             file: frontend/Dockerfile,                      context: frontend }
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push ims-${{ matrix.name }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/ims-${{ matrix.name }}:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/ims-${{ matrix.name }}:1.0.${{ github.run_number }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
