@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api, date, money, qs } from '../../api.js';
 import { useApi, ErrorBox, Loading, Badge, Pager, Field } from '../../components.jsx';
 import { KycBanner, RequirementList, KycDocumentCard, KycGuidelines } from '../client/Kyc.jsx';
@@ -102,7 +103,9 @@ function CustomerPanel({ customer, onClose, onChanged }) {
 
 export default function Customers() {
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
+  const [params] = useSearchParams();
+  const [search, setSearch] = useState(params.get('search') || ''); // AD-15: chatbot links
+  useEffect(() => { if (params.get('search')) setSearch(params.get('search')); }, [params]);
   const [status, setStatus] = useState('');
   const [selected, setSelected] = useState(null);
   const { data, error, loading, reload } = useApi(`/admin/customers${qs({ page, search, status })}`);

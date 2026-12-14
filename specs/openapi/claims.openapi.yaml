@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Claims Service
-  version: 1.2.0
+  version: 1.3.0
   description: >-
     Health claim intake, AI-assisted document analysis and assessment, adjudication workflow (state machine) and tracking.
     The claim agent pre-checks the customer and policy, asks for the required documents, analyses each upload and
@@ -55,15 +55,44 @@ paths:
       x-requirements: [CL-10]
       responses:
         '200': { description: 'Claim with timeline, documents and AI assessment', content: { application/json: { schema: { $ref: '#/components/schemas/Claim' } } } }
+    patch:
+      tags: [claims]
+      operationId: updateMyClaim
+      summary: Edit the claim details (claim type, incident date, amount, description) while the claim is DOCUMENTS_PENDING
+      x-roles: [CUSTOMER]
+      x-requirements: [CL-15]
+      x-business-rules: [BR-10, BR-11, BR-14, BR-32]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ClaimUpdate' } } }
+      responses:
+        '200': { description: Updated claim, content: { application/json: { schema: { $ref: '#/components/schemas/Claim' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/claims/{id}/reopen:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [claims]
+      operationId: reopenMyClaim
+      summary: Reopen a REJECTED claim, or a SUBMITTED claim not yet under review, to edit and resubmit it (back to DOCUMENTS_PENDING; at most 3 times)
+      x-roles: [CUSTOMER]
+      x-requirements: [CL-15]
+      x-business-rules: [BR-12, BR-14, BR-32]
+      responses:
+        '200': { description: Claim reopened in DOCUMENTS_PENDING, content: { application/json: { schema: { $ref: '#/components/schemas/Claim' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
   /api/v1/claims/{id}/documents:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post:
       tags: [claims]
       operationId: uploadClaimDocument
-      summary: Upload one supporting document (PDF, JPEG or PNG); it is analysed immediately
+      summary: Upload one supporting document (PDF, JPEG or PNG); it is analysed immediately and flagged if its treatment date is outside the coverage period
       x-roles: [CUSTOMER]
       x-requirements: [CL-13]
-      x-business-rules: [BR-23]
+      x-business-rules: [BR-10, BR-23]
       requestBody:
         required: true
         content:
@@ -105,10 +134,10 @@ paths:
     post:
       tags: [claims]
       operationId: assessMyClaim
-      summary: Run the AI assessment. ELIGIBLE / NOT_ELIGIBLE submit the claim to the claims team; NEEDS_MORE_INFO keeps it open.
+      summary: Run the AI assessment. ELIGIBLE / NOT_ELIGIBLE submit the claim to the claims team; NEEDS_MORE_INFO keeps it open. Refused (422 BR-10) while a document's treatment date is outside the coverage period.
       x-roles: [CUSTOMER]
       x-requirements: [CL-13]
-      x-business-rules: [BR-12, BR-14, BR-22, BR-24, BR-27, BR-28, BR-31]
+      x-business-rules: [BR-10, BR-12, BR-14, BR-22, BR-24, BR-27, BR-28, BR-31]
       responses:
         '200': { description: Claim with its assessment, content: { application/json: { schema: { $ref: '#/components/schemas/Claim' } } } }
         '409': { $ref: '#/components/responses/Error' }
@@ -118,6 +147,7 @@ paths:
     get:
       tags: [admin]
       operationId: adminListClaims
+      description: Claims across all customers, newest first, optionally filtered by status.
       x-roles: [ADMIN]
       x-requirements: [AD-05]
       parameters:
@@ -243,6 +273,41 @@ paths:
       x-requirements: [AD-09]
       responses:
         '200': { description: Claim statistics }
+  /internal/claims/queue:
+    get:
+      tags: [internal]
+      operationId: internalClaimsQueue
+      summary: Claim counts by status and the oldest claims waiting for the claims team (admin chatbot)
+      security: [{ internalKey: [] }]
+      x-requirements: [NFR-02, AD-15]
+      x-business-rules: [BR-35]
+      responses:
+        '200': { description: Queue summary }
+  /internal/users/{userId}/claims:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{24}$' } }
+    get:
+      tags: [internal]
+      operationId: internalListUserClaims
+      summary: A customer's claims, newest first (used by the chatbots)
+      security: [{ internalKey: [] }]
+      x-requirements: [NFR-02, CL-16]
+      x-business-rules: [BR-33]
+      responses:
+        '200': { description: Claims of the user }
+  /internal/claims/by-number/{claimNumber}:
+    parameters:
+      - { name: claimNumber, in: path, required: true, schema: { type: string, pattern: '^CLM-[0-9]{4}-[0-9]{6}$' } }
+    get:
+      tags: [internal]
+      operationId: internalGetClaimByNumber
+      summary: A claim by its claim number, with AI assessment, documents and timeline (used by the chatbots)
+      security: [{ internalKey: [] }]
+      x-requirements: [NFR-02, CL-16]
+      x-business-rules: [BR-33]
+      responses:
+        '200': { description: Claim }
+        '404': { description: Not found }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -292,6 +357,16 @@ components:
         policy: { type: object }
         checks: { type: array, items: { $ref: '#/components/schemas/CheckResult' } }
         requiredDocuments: { type: array, items: { $ref: '#/components/schemas/RequiredDocument' } }
+    ClaimUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: Fields the customer may correct while the claim is DOCUMENTS_PENDING (BR-32)
+      properties:
+        claimType: { $ref: '#/components/schemas/ClaimType' }
+        incidentDate: { type: string, format: date }
+        amount: { type: number, minimum: 1, maximum: 100000000 }
+        description: { type: string, minLength: 20, maxLength: 5000 }
     ClaimRequest:
       type: object
       additionalProperties: false
@@ -332,6 +407,7 @@ components:
             summary: { type: string }
             fields: { type: object }
             redFlags: { type: array, items: { type: string } }
+            coverageIssue: { type: string, description: 'Set when the treatment date on this document is outside the policy coverage period (BR-10)' }
     Assessment:
       type: object
       properties:
@@ -344,6 +420,12 @@ components:
         concerns: { type: array, items: { type: string } }
         policyEvidence: { type: array, items: { type: object } }
         engine: { type: string }
+        workflow:
+          type: object
+          description: BR-24 LangGraph workflow trace (rules -> policy_evidence -> explain -> validate, or rule_summary).
+          properties:
+            engine: { type: string, enum: [langgraph] }
+            steps: { type: array, items: { type: string } }
         assessedAt: { type: string, format: date-time }
         tier:
           type: object
@@ -440,7 +522,18 @@ components:
         amount: { type: number }
         approvedAmount: { type: number }
         status: { $ref: '#/components/schemas/ClaimStatus' }
-        rejectionReason: { type: string }
+        rejectionReason: { type: string, description: 'Reason of the latest rejection; kept after a reopen so the customer knows what to fix' }
+        previousIssues:
+          type: array
+          description: 'Failed or warning checks of the AI assessment before the latest reopen (BR-32), so the customer knows what to fix'
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              label: { type: string }
+              status: { type: string, enum: [FAIL, WARN] }
+              detail: { type: string }
+        reopenCount: { type: integer, description: 'How many times the customer reopened the claim to edit it (BR-32, max 3)' }
         requiredDocuments: { type: array, items: { $ref: '#/components/schemas/RequiredDocument' } }
         supportingDocuments: { type: array, items: { $ref: '#/components/schemas/SupportingDocument' } }
         aiAssessment: { $ref: '#/components/schemas/Assessment' }

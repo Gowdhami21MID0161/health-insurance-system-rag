@@ -81,6 +81,31 @@ requirements:
       - Before filing, the claim agent reviews the customer's personal details and the selected policy (status, coverage period, remaining sum insured, waiting period) and lists the documents required for the claim type (BR-22).
       - The customer uploads each document; every document is analysed and its extracted data is shown back (BR-23).
       - The customer submits the claim for AI assessment and sees the decision, the checks performed, the estimated payable amount and any missing documents (BR-24).
+  - id: CL-15
+    actor: CUSTOMER
+    title: Fix and resubmit a claim
+    acceptance:
+      - When the claims team rejects a claim, or before they start reviewing a submitted claim, the customer can reopen the claim to edit it (BR-32); the claim goes back to DOCUMENTS_PENDING.
+      - The claim page shows every date side by side - the policy coverage period, the waiting-period date for the claim type, the claim incident date and the dates read from each document - each marked as covered or not, and lets the customer use a document date as the incident date (BR-10).
+      - The customer sees what needs fixing and where (claim details, documents, or not fixable by editing, such as a waiting period), can edit the claim type, incident date, amount and description (BR-10, BR-11 are checked again), remove wrong documents and upload new ones.
+      - Running the AI assessment again resubmits the claim to the claims team, who make a new decision. A claim can be reopened at most 3 times; claims under review or approved cannot be reopened.
+  - id: CL-16
+    actor: CUSTOMER
+    title: Customer chatbot
+    acceptance:
+      - The signed-in customer chats with an assistant that answers questions and solves their issues using their own records - account and KYC status, policies and cover dates, claims with their AI assessment, missing or out-of-cover documents, rejection reasons - and the policy documents (BR-33).
+      - Every answer about a claim, policy or KYC gives the next steps and a link to the page where the customer fixes it (upload documents, go back and edit, fix and resubmit, complete KYC, complete payment); the assistant itself never changes records or decides claims (BR-33).
+      - The assistant uses a free, open-source language model running locally (Ollama with Qwen2.5 by default; Azure OpenAI or OpenAI can be configured instead) with read-only tools; when the model is unavailable it still answers with a rule-based planner over the same tools.
+      - Questions about the customer's own profile (name, date of birth, age, KYC) are answered from their account.
+      - The chat opens as a panel on the right side of every customer page from the "Need help?" button, without leaving the page; the Ask Assistant page stays available.
+  - id: CL-17
+    actor: CUSTOMER
+    title: Chat memory (short and long term) in one chat window
+    acceptance:
+      - One chat window shows the whole conversation history - every chat with a divider where a new chat started - and the long-term memory ("What I remember") at the top of the same window; the user can delete a chat or a memory there (BR-34).
+      - Short-term memory - the last messages across all chats, the running summary and the claim / policy / customer being discussed; a new chat keeps this context, so follow-up questions such as "why?" or "how do I fix it?" still work after "New chat" (BR-34).
+      - Long-term memory - notes the user asks to remember, a summary of every earlier chat and every earlier message are stored with vector embeddings in PostgreSQL (pgvector); each new message recalls the related ones (BR-34).
+      - Chats, their messages and summaries are kept for 90 days after the last message; notes stay until deleted (BR-34).
   # ---------------- Admin module ----------------
   - id: CL-14
     actor: CUSTOMER
@@ -164,6 +189,21 @@ requirements:
     acceptance:
       - Admin sees approval patterns by area type (urban, semi-urban, rural), amount tier, claim type and claim history, the historical approval model with its accuracy, and a ranked approval list of open claims (BR-27, BR-28, BR-29).
       - Admin can retrain the model on historical and newly decided claims.
+  - id: AD-15
+    actor: ADMIN
+    title: Admin chatbot
+    acceptance:
+      - Every admin page has a chat panel on the right side; the admin asks questions in plain words and the chatbot answers from the records (find a customer, a customer's policies and claims, any claim or policy by number with its AI checks, the claims queue), the policy documents and a guide to the admin console, so the admin understands each case and what to do next (BR-33).
+      - The chatbot only reads; approving, rejecting, KYC decisions and other changes stay with the admin on the admin pages, linked from the answer.
+      - The admin chatbot has the same short-term and long-term memory as the customer chatbot (BR-34).
+
+  - id: AD-15
+    actor: ADMIN
+    title: Admin chatbot
+    acceptance:
+      - The admin opens a chat panel on the right side of every admin page from the "Need help?" button and asks questions in plain language - find a customer, explain a claim and its AI assessment, look up a policy, see which claims are waiting for review, and the policy rules (BR-35).
+      - The chatbot only reads records and explains them; approving, rejecting and other changes stay on the admin pages (BR-35).
+      - It has the same short and long term memory as the customer chat - chats, focus, summaries and saved notes are per admin (BR-34).
   # ---------------- Non-functional ----------------
   - id: NFR-01
     crossCutting: true   # verified by generated harness tests, not by a single operation

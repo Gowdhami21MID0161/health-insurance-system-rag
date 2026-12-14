@@ -144,7 +144,7 @@ export function DocumentCard({ doc, filePath, onRemove }) {
   const a = doc.analysis || {};
   const fields = Object.entries(a.fields || {}).filter(([k, v]) => v !== null && v !== '' && !(k === 'accident' && !v));
   return (
-    <div className={`doc-card ${a.typeMatches === false ? 'doc-mismatch' : ''}`}>
+    <div className={`doc-card ${a.typeMatches === false || a.coverageIssue ? 'doc-mismatch' : ''}`}>
       <div className="row-between">
         <div><b>{docLabel(doc.documentType)}</b> <span className="muted small">{doc.fileName} · {Math.ceil(doc.sizeBytes / 1024)} KB{doc.pageCount ? ` · ${doc.pageCount} page${doc.pageCount > 1 ? 's' : ''}` : ''}</span></div>
         <div>
@@ -153,13 +153,14 @@ export function DocumentCard({ doc, filePath, onRemove }) {
         </div>
       </div>
       <ErrorBox error={err} />
+      {a.coverageIssue && <div className="alert alert-error" role="alert"><b>Not within your covered period.</b> {a.coverageIssue}{onRemove ? ' Remove it and upload the right document.' : ''}</div>}
       {a.status === 'NEEDS_MANUAL_REVIEW' && <p className="text-warn small">{a.summary}</p>}
       {a.typeMatches === false && <p className="text-warn small">This looks like a <b>{docLabel(a.detectedType)}</b>, not a {docLabel(doc.documentType).toLowerCase()}.</p>}
       {a.summary && a.status !== 'NEEDS_MANUAL_REVIEW' && <p className="small">{a.summary}</p>}
       {fields.length > 0 && (
         <dl className="fields-grid">{fields.map(([k, v]) => <div key={k}><dt>{FIELD_LABELS[k] || k}</dt><dd>{fmtField(k, v)}</dd></div>)}</dl>
       )}
-      {a.redFlags?.length > 0 && <p className="text-danger small">Red flags: {a.redFlags.join(' · ')}</p>}
+      {a.redFlags?.filter((r) => r !== a.coverageIssue).length > 0 && <p className="text-danger small">Red flags: {a.redFlags.filter((r) => r !== a.coverageIssue).join(' · ')}</p>}
       <p className="muted small">Read by {a.analyzer}{a.confidence ? ` · confidence ${Math.round(a.confidence * 100)}%` : ''}</p>
     </div>
   );
@@ -190,6 +191,7 @@ export function DocumentCollector({ claim, onChange }) {
     try { onChange(await api(`/claims/${claim.id}/assess`, { method: 'POST' })); } catch (e) { setErr(e); } finally { setAssessing(false); }
   };
   const missing = claim.requiredDocuments.filter((d) => d.required && !d.uploaded);
+  const outOfPeriod = (claim.supportingDocuments || []).filter((d) => d.analysis?.coverageIssue); // BR-10
   const docsOf = (t) => claim.supportingDocuments.filter((d) => d.documentType === t);
   const listed = new Set(claim.requiredDocuments.map((d) => d.type));
   const others = claim.supportingDocuments.filter((d) => !listed.has(d.documentType));
@@ -232,8 +234,8 @@ export function DocumentCollector({ claim, onChange }) {
           {others.map((doc) => <DocumentCard key={doc.id} doc={doc} filePath={`/claims/${claim.id}/documents/${doc.id}`} onRemove={() => remove(doc.id)} />)}
         </li>
       </ol>
-      <button type="button" className="btn btn-accent btn-block" disabled={missing.length > 0 || assessing || Boolean(busyType)} onClick={assess}>
-        {assessing ? 'Assessing your claim against the policy…' : missing.length ? `Upload ${missing.length} more required document${missing.length > 1 ? 's' : ''} to continue` : 'Submit for AI assessment'}
+      <button type="button" className="btn btn-accent btn-block" disabled={missing.length > 0 || outOfPeriod.length > 0 || assessing || Boolean(busyType)} onClick={assess}>
+        {assessing ? 'Assessing your claim against the policy…' : outOfPeriod.length ? `Replace ${outOfPeriod.length} document${outOfPeriod.length > 1 ? 's' : ''} dated outside your covered period to continue` : missing.length ? `Upload ${missing.length} more required document${missing.length > 1 ? 's' : ''} to continue` : 'Submit for AI assessment'}
       </button>
     </section>
   );

@@ -332,6 +332,12 @@ sequenceDiagram
     C->>K: GET /claims/{id}  (track: status + timeline)
 ```
 
+**AI orchestration (ADR-0006).** The claim agent's assessment runs as a **LangGraph** `StateGraph` (`claims-service/src/ai/claimGraph.js`):
+`rules` (deterministic BR-24..28, the only node that decides) → `policy_evidence` (RAG) → `explain` (LangChain `AzureChatOpenAI`, JSON) → `validate` (BR-31),
+or → `rule_summary` when no model is configured or it fails. The assistant's RAG runs as a **LangChain** `RunnableSequence`
+(`knowledge-service/src/retrieval/ragChain.js`): `PolicyRetriever` → evidence gate → prompt → chat model → citation grounding → BR-31 validation.
+Responses carry the trace (`aiAssessment.workflow`, `pipeline`).
+
 ### 7.3 Authentication flow
 
 ```mermaid

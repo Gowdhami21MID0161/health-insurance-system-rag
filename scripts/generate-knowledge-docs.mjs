@@ -248,8 +248,9 @@ export const DOCUMENTS = [
         'Tier 3 - claims above 5 lakh (more than Rs 5,00,000): medical board review; a diagnosis or investigation report, a specialist doctor certificate and a cancelled cheque are also required.',
       ]],
       ['4. Repeat Claims', [
-        'If you claim again within 6 months - that is, a claim was already made on the same policy less than 6 months before the new incident - the new claim is not eligible.',
-        'If the previous claim was between 6 and 10 months before the new incident, the claim history is reviewed manually by the claims team before a decision.',
+        'You can claim more than once on the same policy, up to the sum insured. A repeat claim is never refused just because it comes soon after an earlier one.',
+        'If a claim was already made on the same policy less than 6 months before the new incident, the new claim is marked for the claims team to check that the same treatment is not being claimed twice.',
+        'If the previous claim was between 6 and 10 months before the new incident, the claims team takes a routine look at the claim history.',
         'Claims that were rejected, or that never completed their documents, do not count as previous claims.',
       ]],
     ],

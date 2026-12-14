@@ -1,13 +1,38 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../../api.js';
+import { api, getSession, onSessionChange } from '../../api.js';
 import { ErrorBox } from '../../components.jsx';
+
+// The conversation is kept in sessionStorage per signed-in user, so it survives moving to other pages
+// (and a page refresh) but is gone when the tab closes or the user signs out.
+const CHAT_PREFIX = 'ims.chat.';
+const MAX_KEPT = 100;
+const chatKey = (scope) => {
+  const id = getSession()?.user?.id;
+  return id ? `${CHAT_PREFIX}${scope}.${id}` : null;
+};
+function loadChat(scope) {
+  try { const k = chatKey(scope); return k ? JSON.parse(sessionStorage.getItem(k) || '[]') : []; } catch { return []; }
+}
+function saveChat(scope, messages) {
+  try {
+    const k = chatKey(scope);
+    if (!k) return;
+    if (messages.length) sessionStorage.setItem(k, JSON.stringify(messages.slice(-MAX_KEPT)));
+    else sessionStorage.removeItem(k);
+  } catch { /* storage full or blocked: the chat still works for this visit */ }
+}
+// Signing out removes every saved conversation.
+onSessionChange((s) => {
+  if (s) return;
+  try { Object.keys(sessionStorage).filter((k) => k.startsWith(CHAT_PREFIX)).forEach((k) => sessionStorage.removeItem(k)); } catch { /* ignore */ }
+});
 
 const GUARDRAIL_LABEL = { PROMPT_INJECTION: 'Prompt injection', RECORD_ACCESS: 'Record access', PII: 'Personal data', OFF_TOPIC: 'Off topic', INVALID: 'Invalid question' };
 
 const FALLBACK = 'I could not find this information in the available policy documents.';
 
 /** Renders answer text, turning [1] / [1, 2] markers into citation chips. */
-function AnswerText({ text }) {
+export function AnswerText({ text }) {
   const parts = String(text).split(/(\[\d+(?:,\s*\d+)*\])/g);
   return (
     <div className="answer-text">
@@ -34,8 +59,9 @@ function Citations({ citations }) {
 }
 
 /** Shared chat used by the client Assistant page and the admin Knowledge Base "Ask" tab. */
-export function AssistantChat({ suggestions, placeholder = 'Ask about your cover, waiting periods, claims…' }) {
-  const [messages, setMessages] = useState([]);
+export function AssistantChat({ suggestions, placeholder = 'Ask about your cover, waiting periods, claims…', storageScope = 'assistant' }) {
+  const [messages, setMessages] = useState(() => loadChat(storageScope));
+  useEffect(() => { saveChat(storageScope, messages); }, [messages, storageScope]);
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -58,7 +84,6 @@ export function AssistantChat({ suggestions, placeholder = 'Ask about your cover
       <div className="chat-log">
         {messages.length === 0 && (
           <div className="chat-empty">
-            <p className="muted">Answers come only from the insurer's policy documents and always show their sources.</p>
             <div className="chips">{suggestions.map((s) => <button key={s} className="chip" onClick={() => ask(s)}>{s}</button>)}</div>
           </div>
         )}
@@ -95,6 +120,12 @@ export function AssistantChat({ suggestions, placeholder = 'Ask about your cover
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } }} />
         <button className="btn" disabled={busy || question.trim().length < 3}>Ask</button>
       </form>
+      {messages.length > 0 && (
+        <div className="row-between" style={{ marginTop: 8 }}>
+          <span className="muted small">Your conversation is kept while you move around the site and cleared when you sign out.</span>
+          <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => { setMessages([]); setError(null); }}>Clear chat</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -105,7 +136,7 @@ export default function Assistant() {
   const active = ctx?.policies?.filter((p) => p.status === 'ACTIVE') || [];
   return (
     <div className="narrow">
-      <div className="page-head"><div><h1>Insurance Assistant</h1><p>Answers come from SecureLife policy documents, with sources.</p></div></div>
+      <div className="page-head"><div><h1>Insurance Assistant</h1></div></div>
       {ctx && (
         <div className="context-banner">
           {active.length

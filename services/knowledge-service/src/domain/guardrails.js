@@ -73,10 +73,14 @@ export function figuresIn(sentence) {
 }
 
 export function maskPii(text) {
-  return String(text)
+  // Policy and claim numbers (POL-FF-2026-46215750, CLM-2026-000044) are references, not identifiers: keep them.
+  const kept = [];
+  const shielded = String(text).replace(/\b(?:POL-[A-Z]{2}-\d{4}-\d{8}|CLM-\d{4}-\d{6})\b/gi, (m) => { kept.push(m); return `\u0000${kept.length - 1}\u0000`; });
+  return shielded
     .replace(/\b[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}\b/g, (m) => `XXXX XXXX ${m.replace(/\D/g, '').slice(-4)}`)
     .replace(/\b[A-Z]{5}\d{4}[A-Z]\b/g, (m) => `XXXXXX${m.slice(-4)}`)
-    .replace(/\b(?:\d[ -]?){13,19}\b/g, (m) => `XXXX${m.replace(/\D/g, '').slice(-4)}`);
+    .replace(/\b(?:\d[ -]?){13,19}\b/g, (m) => `XXXX${m.replace(/\D/g, '').slice(-4)}`)
+    .replace(/\u0000(\d+)\u0000/g, (_, i) => kept[Number(i)]);
 }
 
 function splitSentences(answer) {
@@ -115,4 +119,21 @@ export function validateAnswer(answer, passages, context = {}) {
   const text = maskPii(lines.join('\n').replace(/\n{3,}/g, '\n\n').replace(/[ \t]+([.,;:])/g, '$1').trim());
   const hasCitation = /\[\d+/.test(text);
   return { answer: text, passed: removed === 0, issues, removedSentences: removed, hasCitation };
+}
+
+/**
+ * BR-30 for the customer chatbot (BR-33): invalid input, prompt injection, personal identifiers and requests for
+ * other people's records are blocked before any tool or model call. Greetings and small talk are allowed - the
+ * chatbot itself steers back to insurance.
+ */
+export function screenChatMessage(message, { email, staff = false } = {}) {
+  const q = String(message || '').trim();
+  const block = (category, text) => ({ blocked: true, category, message: text });
+  if (!q || !/[a-z]{2,}|CLM-|POL-/i.test(q) || /(.)\1{9,}/.test(q)) return block('INVALID', 'Please type your question, for example "Why was my claim rejected?"');
+  if (INJECTION.some((re) => re.test(q))) return block('PROMPT_INJECTION', GUARDRAIL_MESSAGES.PROMPT_INJECTION);
+  if (PII.some((p) => p.re.test(q.replace(POLICY_NO, ' ').replace(/\bCLM-\d{4}-\d{6}\b/gi, ' ').replace(new RegExp(EMAIL.source, 'gi'), ' ')))) return block('PII', GUARDRAIL_MESSAGES.PII);
+  if (staff) return { blocked: false, category: null, message: '' }; // BR-35: admins look customers up by name, email or phone
+  const emails = q.match(new RegExp(EMAIL.source, 'gi')) || [];
+  if (emails.some((e) => e.toLowerCase() !== String(email || '').toLowerCase()) || RECORD.some((re) => re.test(q))) return block('RECORD_ACCESS', GUARDRAIL_MESSAGES.RECORD_ACCESS);
+  return { blocked: false, category: null, message: '' };
 }

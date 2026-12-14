@@ -176,7 +176,7 @@ export default function KnowledgeBase() {
       </div>
       {tab === 'documents' && <Documents onChanged={loadStatus} />}
       {tab === 'search' && <Search />}
-      {tab === 'ask' && <AssistantChat placeholder="Ask across all policy documents…" suggestions={['Show plans covering cancer treatment', 'Which policies cover maternity?', 'Which plans have no waiting period?', 'Which plan has a co-payment?']} />}
+      {tab === 'ask' && <AssistantChat storageScope="admin" placeholder="Ask across all policy documents…" suggestions={['Show plans covering cancer treatment', 'Which policies cover maternity?', 'Which plans have no waiting period?', 'Which plan has a co-payment?']} />}
     </>
   );
 }

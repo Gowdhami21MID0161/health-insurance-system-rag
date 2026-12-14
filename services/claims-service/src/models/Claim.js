@@ -36,6 +36,8 @@ const claimSchema = new mongoose.Schema({
   assessmentCount: { type: Number, default: 0 },
   status: { type: String, enum: ['DOCUMENTS_PENDING', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED'], default: 'DOCUMENTS_PENDING', index: true },
   rejectionReason: String,
+  reopenCount: { type: Number, default: 0 }, // BR-32
+  previousIssues: { type: [{ _id: false, id: String, label: String, status: String, detail: String }], default: undefined }, // BR-32
   decidedAt: Date,
   timeline: [timelineSchema],
 }, { timestamps: true, optimisticConcurrency: true });

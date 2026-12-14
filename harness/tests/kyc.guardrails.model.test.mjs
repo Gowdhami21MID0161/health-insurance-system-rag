@@ -1,4 +1,4 @@
-// KYC verification (BR-25/26), claim amount tiers (BR-27), repeat-claim cooling period (BR-28),
+// KYC verification (BR-25/26), claim amount tiers (BR-27), repeat-claim history warning (BR-28),
 // advisory approval model (BR-29), assistant guardrails (BR-30) and answer validation (BR-31). No DB, no network.
 import './setup.mjs';
 import { test } from 'node:test';
@@ -150,15 +150,19 @@ test('BR-27 amount tiers add required documents at Rs 1 lakh and Rs 5 lakh', () 
   assert.equal(r.tier.level, 3); assert.equal(r.decision, 'ELIGIBLE');
 });
 
-test('BR-28 a previous claim under 6 months is NOT_ELIGIBLE, 6-10 months is flagged, older passes', () => {
+test('BR-28 repeat claims are allowed: under 10 months is a warning only, older passes', () => {
   const prev = (date, status = 'APPROVED') => ({ id: 'c-old', claimNumber: 'CLM-2026-000001', incidentDate: date, status, amount: 20000 });
-  assert.equal(claimHistoryCheck(claim(48500), [prev('2026-08-01')]).check.status, 'FAIL');
+  const recent = claimHistoryCheck(claim(48500), [prev('2026-08-01')]).check;
+  assert.equal(recent.status, 'WARN');
+  assert.notEqual(recent.outcome, 'NOT_ELIGIBLE');
+  assert.match(recent.detail, /Repeat claims are allowed/);
   assert.equal(claimHistoryCheck(claim(48500), [prev('2026-03-01')]).check.status, 'WARN');
   assert.equal(claimHistoryCheck(claim(48500), [prev('2025-10-01')]).check.status, 'PASS');
   assert.equal(claimHistoryCheck(claim(48500), [prev('2026-08-01', 'REJECTED')]).check.status, 'PASS', 'rejected claims do not count');
   assert.equal(claimHistoryCheck(claim(48500), [prev('2026-08-01', 'DOCUMENTS_PENDING')]).check.status, 'PASS');
   const r = assessClaim({ customer, purchase, claim: claim(48500), now: NOW, history: [prev('2026-09-15')] });
-  assert.equal(r.decision, 'NOT_ELIGIBLE');
+  assert.equal(r.decision, 'ELIGIBLE', 'a repeat claim is not refused for its timing alone');
+  assert.equal(r.checks.find((k) => k.id === 'CLAIM_HISTORY').status, 'WARN');
   assert.equal(r.claimHistory.previousClaims.length, 1);
 });
 

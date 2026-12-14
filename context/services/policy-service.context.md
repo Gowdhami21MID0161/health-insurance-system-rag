@@ -35,6 +35,7 @@ Spec: `specs/openapi/policy.openapi.yaml` (v1.0.0)
 | `policyReport` | `GET /api/v1/admin/reports/policies` | ADMIN | AD-09 | — |
 | `internalGetPolicy` | `GET /internal/policies/{id}` | internal | NFR-02 | — |
 | `internalGetPurchase` | `GET /internal/purchases/{id}` | internal | NFR-02 | — |
+| `internalGetPurchaseByNumber` | `GET /internal/purchases/by-number/{policyNumber}` | internal | NFR-02, CL-16 | BR-33 |
 | `internalListUserPurchases` | `GET /internal/users/{userId}/purchases` | internal | CL-12, NFR-02 | BR-20 |
 | `internalActivatePurchase` | `POST /internal/purchases/{id}/activate` | internal | CL-07 | BR-09 |
 

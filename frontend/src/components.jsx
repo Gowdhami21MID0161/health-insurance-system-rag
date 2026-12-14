@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './auth.jsx';
 import { api } from './api.js';
+import ChatWidget from './ChatWidget.jsx';
 
 export function useApi(path, deps = []) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
@@ -192,6 +193,7 @@ export function ClientLayout() {
         </div>
       </header>
       <main className={loc.pathname === '/' && !user ? 'container container-wide' : 'container'}><Outlet /></main>
+      {customer && <ChatWidget key={user.id} mode="customer" />}
       <Footer />
     </div>
   );
@@ -238,6 +240,7 @@ export function AdminLayout() {
         </div>
       </aside>
       <main className="admin-main"><Outlet /></main>
+      <ChatWidget key={user?.id} mode="admin" />
     </div>
   );
 }

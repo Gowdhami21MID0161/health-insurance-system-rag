@@ -29,7 +29,7 @@
     "claims:samples": "node scripts/generate-sample-claim-docs.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "devDependencies": {
     "mongodb-memory-server-core": "^10.1.2",

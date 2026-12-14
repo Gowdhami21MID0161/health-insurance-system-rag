@@ -162,6 +162,19 @@ paths:
       x-requirements: [NFR-02]
       responses:
         '200': { description: Purchase }
+  /internal/purchases/by-number/{policyNumber}:
+    parameters:
+      - { name: policyNumber, in: path, required: true, schema: { type: string, pattern: '^POL-[A-Z0-9-]{4,40}$' } }
+    get:
+      tags: [internal]
+      operationId: internalGetPurchaseByNumber
+      summary: A purchased policy by its policy number (used by the agent assistant)
+      security: [{ internalKey: [] }]
+      x-requirements: [NFR-02, CL-16]
+      x-business-rules: [BR-33]
+      responses:
+        '200': { description: Purchase }
+        '404': { description: Not found }
   /internal/users/{userId}/purchases:
     parameters:
       - { name: userId, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{24}$' } }

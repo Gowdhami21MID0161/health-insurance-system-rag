@@ -37,6 +37,40 @@ services:
       timeout: 5s
       retries: 10
 
+  # BR-34 chat memory: PostgreSQL with the pgvector extension (chats, messages and long-term memories + embeddings).
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: ims-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ims_memory
+      POSTGRES_USER: ims
+      POSTGRES_PASSWORD: ${MEMORY_DB_PASSWORD:-ims-memory-dev}
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    ports: ["127.0.0.1:5433:5432"]       # local inspection only (psql -h localhost -p 5433 -U ims ims_memory)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ims -d ims_memory"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Free, open-source LLM server for the chatbot (CL-16, AD-15): Qwen2.5 chat model + nomic-embed-text embeddings.
+  # Models are downloaded once into the ollama-data volume (docker exec ims-ollama ollama pull <model>).
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ims-ollama
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: 24h        # keep the model in memory between questions
+      OLLAMA_NUM_PARALLEL: "2"
+    volumes: [ollama-data:/root/.ollama]
+    ports: ["127.0.0.1:11434:11434"]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
   user-service:
     <<: *service
     image: ${DOCKERHUB_USER:-ims}/ims-user-service:${IMAGE_TAG:-1.0.0}
@@ -86,7 +120,9 @@ services:
     image: ${DOCKERHUB_USER:-ims}/ims-knowledge-service:${IMAGE_TAG:-1.0.0}
     container_name: ims-knowledge-service
     build: { context: ., dockerfile: services/knowledge-service/Dockerfile }
-    environment: { <<: *urls, PORT: 4007, MONGO_URI: "mongodb://mongo:27017/ims_knowledge" }
+    environment: { <<: *urls, PORT: 4007, MONGO_URI: "mongodb://mongo:27017/ims_knowledge", MEMORY_DATABASE_URL: "postgres://ims:${MEMORY_DB_PASSWORD:-ims-memory-dev}@postgres:5432/ims_memory",
+      CHAT_AI_PROVIDER: "${CHAT_AI_PROVIDER:-ollama}", OLLAMA_BASE_URL: "http://ollama:11434", CHAT_AI_MODEL: "${CHAT_AI_MODEL:-qwen2.5:3b}", MEMORY_EMBED_MODEL: "${MEMORY_EMBED_MODEL:-nomic-embed-text}" }
+    depends_on: { mongo: { condition: service_healthy }, postgres: { condition: service_healthy }, ollama: { condition: service_started } }
     volumes: [knowledge-data:/data]     # policy PDFs + local search index in local (non-Azure) mode
 
   gateway:
@@ -111,3 +147,5 @@ volumes:
   user-data:
   claims-data:
   knowledge-data:
+  postgres-data:
+  ollama-data:

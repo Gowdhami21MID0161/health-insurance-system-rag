@@ -7,7 +7,7 @@
 #   docker run -d --name payment-service -p 4004:4004 --env-file .env ims/payment-service:1.0.0
 
 # ---- Stage 1: install only this service's production dependencies -------------------------------
-FROM node:20-alpine AS deps
+FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/common/package.json packages/common/
@@ -25,7 +25,7 @@ RUN npm ci --omit=dev --workspace=@ims/payment-service --no-audit --no-fund \
  && npm cache clean --force
 
 # ---- Stage 2: small runtime image ---------------------------------------------------------------
-FROM node:20-alpine
+FROM node:22-alpine
 ENV NODE_ENV=production \
     PORT=4004 \
     RAG_LOCAL_DATA_DIR=/data

@@ -40,6 +40,7 @@ Spec: `specs/openapi/user.openapi.yaml` (v1.1.0)
 | `adminGetCustomerKyc` | `GET /api/v1/admin/customers/{id}/kyc` | ADMIN | AD-13 | BR-25 |
 | `adminReviewKyc` | `POST /api/v1/admin/customers/{id}/kyc/review` | ADMIN | AD-13 | BR-25, BR-26 |
 | `adminGetKycDocument` | `GET /api/v1/admin/customers/{id}/kyc/documents/{docId}` | ADMIN | AD-13 | — |
+| `internalSearchCustomers` | `GET /internal/customers/search` | internal | NFR-02, AD-15 | BR-35 |
 | `internalGetUser` | `GET /internal/users/{id}` | internal | NFR-02 | — |
 
 <!-- AUTO-GENERATED:operations END -->

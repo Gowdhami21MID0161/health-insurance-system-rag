@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Knowledge Service
-  version: 1.1.0
+  version: 1.2.0
   description: >-
     RAG insurance knowledge assistant. Admins manage policy documents (Azure Blob Storage + MongoDB metadata),
     an ingestion pipeline indexes them in Azure AI Search (text-embedding-3-small vectors), and customers/admins
@@ -35,6 +35,126 @@ paths:
       x-business-rules: [BR-20]
       responses:
         '200': { description: User context, content: { application/json: { schema: { $ref: '#/components/schemas/UserContext' } } } }
+  /api/v1/assistant/chats:
+    get:
+      tags: [chatbot]
+      operationId: listChats
+      summary: The customer's chats, most recent first
+      x-roles: [CUSTOMER, ADMIN]
+      x-requirements: [CL-17, AD-15]
+      x-business-rules: [BR-34]
+      responses:
+        '200': { description: Chats (without messages), content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ChatSummary' } } } } }
+    post:
+      tags: [chatbot]
+      operationId: createChat
+      summary: Start a new chat (the latest chat is reused while it is still empty); it starts with the focus of the latest chat
+      x-roles: [CUSTOMER, ADMIN]
+      x-requirements: [CL-16, CL-17, AD-15]
+      x-business-rules: [BR-34]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                title: { type: string, minLength: 1, maxLength: 80 }
+      responses:
+        '201': { description: Chat, content: { application/json: { schema: { $ref: '#/components/schemas/Chat' } } } }
+  /api/v1/assistant/history:
+    get:
+      tags: [chatbot]
+      operationId: getChatHistory
+      summary: One continuous history for the single chat window - latest messages of all chats (with their chat id), the chats and the long-term memory
+      x-roles: [CUSTOMER, ADMIN]
+      x-requirements: [CL-17, AD-15]
+      x-business-rules: [BR-34]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 80 } }
+      responses:
+        '200':
+          description: History
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  messages: { type: array, items: { $ref: '#/components/schemas/ChatMessage' } }
+                  chats: { type: array, items: { $ref: '#/components/schemas/ChatSummary' } }
+                  currentChatId: { type: string, nullable: true }
+                  memories: { type: array, items: { $ref: '#/components/schemas/ChatMemory' } }
+  /api/v1/assistant/chats/{chatId}:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+    get:
+      tags: [chatbot]
+      operationId: getChat
+      summary: A chat with its messages, summary and focus (owner only)
+      x-roles: [CUSTOMER, ADMIN]
+      x-requirements: [CL-17, AD-15]
+      x-business-rules: [BR-34]
+      responses:
+        '200': { description: Chat, content: { application/json: { schema: { $ref: '#/components/schemas/Chat' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [chatbot]
+      operationId: deleteChat
+      summary: Delete a chat and forget everything from it - messages, summary, notes and facts learned in it (owner only)
+      x-roles: [CUSTOMER, ADMIN]
+      x-requirements: [CL-17, AD-15]
+      x-business-rules: [BR-34]
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/assistant/chats/{chatId}/messages:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+    post:
+      tags: [chatbot]
+      operationId: sendChatMessage
+      summary: Send a message; the chatbot answers from the records the caller may see, the policy documents and its memory
+      x-roles: [CUSTOMER, ADMIN]
+      x-requirements: [CL-16, CL-17, AD-15]
+      x-business-rules: [BR-30, BR-33, BR-34, BR-35]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message]
+              properties:
+                message: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '200': { description: The reply and the updated chat, content: { application/json: { schema: { $ref: '#/components/schemas/ChatReply' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /api/v1/assistant/memories:
+    get:
+      tags: [chatbot]
+      operationId: listChatMemories
+      summary: What the chatbot remembers long term - saved notes and summaries of earlier chats
+      x-roles: [CUSTOMER, ADMIN]
+      x-requirements: [CL-17, AD-15]
+      x-business-rules: [BR-34]
+      responses:
+        '200': { description: Memories, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ChatMemory' } } } } }
+  /api/v1/assistant/memories/{memoryId}:
+    parameters:
+      - { name: memoryId, in: path, required: true, schema: { type: string, format: uuid, pattern: '^[0-9a-f-]{36}$' } }
+    delete:
+      tags: [chatbot]
+      operationId: deleteChatMemory
+      summary: Forget one memory (owner only)
+      x-roles: [CUSTOMER, ADMIN]
+      x-requirements: [CL-17, AD-15]
+      x-business-rules: [BR-34]
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/Error' }
   /api/v1/admin/documents:
     get:
       tags: [documents]
@@ -152,6 +272,7 @@ components:
     internalKey: { type: apiKey, in: header, name: x-internal-key }
   parameters:
     DocumentId: { name: id, in: path, required: true, schema: { type: string, pattern: '^[0-9a-f-]{36}$' } }
+    ChatId: { name: chatId, in: path, required: true, schema: { type: string, format: uuid, pattern: '^[0-9a-f-]{36}$' } }
     Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
     Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
   responses:
@@ -166,6 +287,74 @@ components:
     DocumentCategory: { type: string, enum: [PLAN_DOCUMENT, CLAIMS_GUIDE, COVERAGE_RULES, FAQ, GENERAL] }
     PlanType: { type: string, enum: [INDIVIDUAL, FAMILY_FLOATER, SENIOR_CITIZEN, CRITICAL_ILLNESS, TOP_UP] }
     DocumentStatus: { type: string, enum: [UPLOADED, PROCESSING, INDEXED, FAILED] }
+    ChatFocus:
+      type: object
+      properties:
+        policyNumber: { type: string, nullable: true }
+        claimNumber: { type: string, nullable: true }
+        claimId: { type: string, nullable: true }
+        customerId: { type: string, nullable: true, description: Admin chats only }
+        customerName: { type: string, nullable: true, description: Admin chats only }
+    ChatSource:
+      type: object
+      properties:
+        kind: { type: string, enum: [ACCOUNT, CUSTOMER, POLICY, CLAIM, QUEUE, DOCUMENT, MEMORY] }
+        label: { type: string }
+        ref: { type: string }
+    ChatAction:
+      type: object
+      description: A link to the page where the customer can fix the issue
+      properties:
+        label: { type: string }
+        to: { type: string }
+    ChatMessage:
+      type: object
+      properties:
+        id: { type: string }
+        chatId: { type: string }
+        role: { type: string, enum: [user, assistant] }
+        content: { type: string }
+        at: { type: string, format: date-time }
+        tools: { type: array, items: { type: object, properties: { name: { type: string }, input: {}, ok: { type: boolean } } } }
+        sources: { type: array, items: { $ref: '#/components/schemas/ChatSource' } }
+        actions: { type: array, items: { $ref: '#/components/schemas/ChatAction' } }
+        engine: { type: string }
+    ChatSummary:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        focus: { $ref: '#/components/schemas/ChatFocus' }
+        messageCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        lastMessageAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+    Chat:
+      allOf:
+        - $ref: '#/components/schemas/ChatSummary'
+        - type: object
+          properties:
+            summary: { type: string }
+            messages: { type: array, items: { $ref: '#/components/schemas/ChatMessage' } }
+    ChatReply:
+      type: object
+      properties:
+        reply: { $ref: '#/components/schemas/ChatMessage' }
+        chat: { $ref: '#/components/schemas/ChatSummary' }
+        memorySaved: { $ref: '#/components/schemas/ChatMemory' }
+        learned:
+          type: array
+          description: Facts learned automatically from this message (BR-34)
+          items: { $ref: '#/components/schemas/ChatMemory' }
+    ChatMemory:
+      type: object
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [NOTE, FACT, CHAT_SUMMARY] }
+        topic: { type: string, description: "FACT only - one fact per topic (e.g. age, city, family_father); a newer fact replaces the older one" }
+        text: { type: string }
+        chatId: { type: string, nullable: true }
+        updatedAt: { type: string, format: date-time }
     AskRequest:
       type: object
       additionalProperties: false
@@ -212,7 +401,7 @@ components:
         grounded: { type: boolean }
         citations: { type: array, items: { $ref: '#/components/schemas/Citation' } }
         context: { $ref: '#/components/schemas/UserContext' }
-        mode: { type: string, enum: [azure, local] }
+        mode: { type: string, enum: [azure, openai, local], description: "azure = Blob + AI Search + Azure OpenAI; openai = OpenAI API answers with local search; local = offline extractive answers" }
         guardrail:
           type: object
           description: BR-30 input guardrail result. When blocked, no retrieval or model call happened.
@@ -227,6 +416,12 @@ components:
             passed: { type: boolean }
             issues: { type: array, items: { type: string } }
             removedSentences: { type: integer }
+        pipeline:
+          type: object
+          description: LangChain RAG chain trace (retrieve -> evidence gate -> prompt -> model -> ground -> validate).
+          properties:
+            framework: { type: string, enum: [langchain] }
+            steps: { type: array, items: { type: string } }
     SearchResponse:
       type: object
       properties:

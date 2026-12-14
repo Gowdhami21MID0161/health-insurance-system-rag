@@ -176,7 +176,7 @@ export function historicalClaims(count = 3000, seed = 20240601) {
     const docsComplete = r() < (areaType === 'RURAL' ? 0.68 : areaType === 'SEMI_URBAN' ? 0.82 : 0.9);
     const ruleDecision = !docsComplete ? pick([['NEEDS_MORE_INFO', 0.7], ['ELIGIBLE', 0.3]])
       : policyAgeDays < 30 && claimType !== 'AMBULANCE' ? pick([['NOT_ELIGIBLE', 0.75], ['ELIGIBLE', 0.25]])
-        : hasPrior && monthsSinceLastClaim < 6 ? 'NOT_ELIGIBLE' : pick([['ELIGIBLE', 0.86], ['NOT_ELIGIBLE', 0.14]]);
+        : pick([['ELIGIBLE', 0.86], ['NOT_ELIGIBLE', 0.14]]); // BR-28: a recent repeat claim is a warning, not a refusal
     const row = { areaType, claimType, amount, policyAgeDays, monthsSinceLastClaim, docsComplete, ruleDecision };
     const x = vectorize(row);
     const truth = [-0.15, -0.05, -0.35, -0.75, -0.2, 0, 0.1, 0.2, 0.6, -2.1, -0.7, 1.1, 2.4, -2.6];

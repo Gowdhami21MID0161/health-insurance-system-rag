@@ -988,7 +988,7 @@ md.push(
   '- **Maternity** needs the **Family Health Floater** plan with the **Maternity add-on** and a policy older than **270 days** (cap Rs 75,000).',
   '- **OPD** needs the **OPD cover add-on**.',
   '- **Cataract** (and hernia, joint replacement, kidney stones) has a **2-year** waiting period on Individual / Family Floater plans; cataract is capped at Rs 50,000 per eye.',
-  '- A **second claim within 6 months** of a previous claim on the same policy is not eligible; a second claim at around **10 months** goes to **manual review**. Use a fresh policy (or one without recent claims) for each scenario.',
+  '- You can claim **more than once on the same policy**. A second claim within **6 months** of a previous one is still assessed normally; it only shows a **warning** for the claims team to check the same treatment is not claimed twice (within 10 months: a routine look at the history). It never makes the claim NOT ELIGIBLE on its own.',
   '- The claim amount must fit within the **remaining sum insured**.',
   '- Larger claims need extra documents: **Tier 1** (up to Rs 1,00,000) standard documents; **Tier 2** (Rs 1,00,001 - Rs 5,00,000) also a diagnosis / investigation report; **Tier 3** (above Rs 5,00,000) also a diagnosis report, a specialist doctor\'s certificate and a cancelled cheque.',
   '',

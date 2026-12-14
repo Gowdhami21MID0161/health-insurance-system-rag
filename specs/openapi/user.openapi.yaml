@@ -268,6 +268,18 @@ paths:
       responses:
         '200': { description: The original file }
         '404': { $ref: '#/components/responses/Error' }
+  /internal/customers/search:
+    get:
+      tags: [internal]
+      operationId: internalSearchCustomers
+      summary: Find customers by name, email or phone (admin chatbot)
+      security: [{ internalKey: [] }]
+      x-requirements: [NFR-02, AD-15]
+      x-business-rules: [BR-35]
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 100 } }
+      responses:
+        '200': { description: Up to 10 customers, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/User' } } } } }
   /internal/users/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'

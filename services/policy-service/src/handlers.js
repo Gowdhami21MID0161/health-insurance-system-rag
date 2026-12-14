@@ -133,6 +133,13 @@ export const handlers = {
     res.json(policy);
   },
 
+  /** BR-33: a purchased policy by its policy number, for the customer chatbot (ownership is checked by the caller). */
+  async internalGetPurchaseByNumber(req, res) {
+    const purchase = await Purchase.findOne({ policyNumber: req.params.policyNumber });
+    if (!purchase) throw NotFound('Policy not found');
+    res.json(purchase);
+  },
+
   async internalGetPurchase(req, res) {
     const purchase = await Purchase.findById(req.params.id);
     if (!purchase) throw NotFound('Purchase not found');

@@ -16,7 +16,7 @@ export const PLAN_RULES = Object.freeze({
   submissionWindowDays: 30,
 });
 
-// BR-28 repeat-claim cooling period (months between incident dates).
+// BR-28 repeat-claim history (months between incident dates). Warning only: never refuses a claim.
 export const CLAIM_HISTORY_RULES = Object.freeze({ coolingMonths: 6, reviewMonths: 10, countedStatuses: ['SUBMITTED', 'UNDER_REVIEW', 'APPROVED'] });
 const MONTH_DAYS = 30.44;
 
@@ -28,11 +28,11 @@ export function claimHistoryCheck(claim, history = []) {
     .filter((h) => CLAIM_HISTORY_RULES.countedStatuses.includes(h.status) && new Date(h.incidentDate).getTime() <= at)
     .sort((x, y) => new Date(y.incidentDate) - new Date(x.incidentDate));
   const months = prior.length ? Math.round(((at - new Date(prior[0].incidentDate).getTime()) / (MONTH_DAYS * 86_400_000)) * 10) / 10 : null;
-  const rule = `A claim within ${CLAIM_HISTORY_RULES.coolingMonths} months of a previous claim on the same policy is not eligible; within ${CLAIM_HISTORY_RULES.reviewMonths} months the history is reviewed manually.`;
+  const rule = `A policy can be claimed more than once. A claim within ${CLAIM_HISTORY_RULES.coolingMonths} months of a previous claim on the same policy is flagged so the claims team can make sure the same treatment is not claimed twice; within ${CLAIM_HISTORY_RULES.reviewMonths} months the history gets a routine look. It never refuses a claim on its own.`;
   const summary = { previousClaims: prior.slice(0, 5).map((h) => ({ claimNumber: h.claimNumber, incidentDate: h.incidentDate, status: h.status, amount: h.amount })), monthsSinceLast: months, rule };
   let c;
   if (months === null) c = check('CLAIM_HISTORY', 'Claim history (repeat claims)', 'PASS', 'No previous claim on this policy.');
-  else if (months < CLAIM_HISTORY_RULES.coolingMonths) c = check('CLAIM_HISTORY', 'Claim history (repeat claims)', 'FAIL', `Claim ${prior[0].claimNumber} on this policy was only ${months} months before this incident; a new claim needs a gap of at least ${CLAIM_HISTORY_RULES.coolingMonths} months (BR-28).`, 'NOT_ELIGIBLE');
+  else if (months < CLAIM_HISTORY_RULES.coolingMonths) c = check('CLAIM_HISTORY', 'Claim history (repeat claims)', 'WARN', `Previous claim ${prior[0].claimNumber} on this policy was ${months} months before this incident. Repeat claims are allowed; the claims team will check it is not the same treatment claimed twice (BR-28).`);
   else if (months < CLAIM_HISTORY_RULES.reviewMonths) c = check('CLAIM_HISTORY', 'Claim history (repeat claims)', 'WARN', `Previous claim ${prior[0].claimNumber} was ${months} months before this incident (under ${CLAIM_HISTORY_RULES.reviewMonths} months); the claims team will review the claim history.`);
   else c = check('CLAIM_HISTORY', 'Claim history (repeat claims)', 'PASS', `Last claim was ${months} months before this incident.`);
   return { check: c, summary };

@@ -1,8 +1,7 @@
 // Retrieval service: question → embedding → hybrid search (top K) → rerank (top N) → LLM → grounded answer.
+// answerQuestion runs these steps as a LangChain chain (ragChain.js); retrievePassages serves the internal retrieve API.
 import { rerank } from '../domain/reranker.js';
-import { buildMessages } from '../domain/promptBuilder.js';
-import { groundAnswer, fallback } from '../domain/citations.js';
-import { validateAnswer } from '../domain/guardrails.js';
+import { buildRagChain } from './ragChain.js';
 
 export async function retrievePassages({ question, context, filter = {}, providers, topK = 10, topN = 5 }) {
   const [vector] = await providers.embedder.embed([question]);
@@ -17,22 +16,7 @@ export async function retrievePassages({ question, context, filter = {}, provide
   return { candidateCount: new Set(candidates.map((c) => c.chunkId)).size, passages: rerank(candidates, { context, question, topN }) };
 }
 
-export async function answerQuestion({ question, context, filter, providers, settings }) {
-  const { passages, candidateCount } = await retrievePassages({
-    question, context, filter, providers, topK: settings.retrieveTopK, topN: settings.answerTopN,
-  });
-  const best = Math.max(0, ...passages.map((p) => p.relevance || 0));
-  // BR-16 evidence gate: don't ask the model when nothing relevant was retrieved.
-  if (!passages.length || (passages[0].absolute && best < settings.minRelevance)) {
-    return { ...fallback(), retrieval: { candidates: candidateCount, used: 0 } };
-  }
-  const raw = await providers.answerer.generate(buildMessages({ question, passages, context }), { question, passages });
-  const grounded = groundAnswer(raw, passages);
-  const retrieval = { candidates: candidateCount, used: passages.length };
-  if (!grounded.grounded) return { ...grounded, retrieval };
-  // BR-31: drop sentences whose figures / policy numbers are not supported by the cited passages
-  const v = validateAnswer(grounded.answer, passages, context);
-  const validation = { passed: v.passed, issues: v.issues, removedSentences: v.removedSentences };
-  if (!v.hasCitation) return { ...fallback(), validation, retrieval };
-  return { ...groundAnswer(v.answer, passages), validation, retrieval };
+/** Answer a question with the LangChain RAG chain (retrieval/ragChain.js). */
+export async function answerQuestion({ question, context, filter = {}, providers, settings }) {
+  return buildRagChain({ providers, settings, context, filter }).invoke({ question, context, filter });
 }

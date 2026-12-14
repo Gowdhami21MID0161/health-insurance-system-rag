@@ -97,7 +97,7 @@ test('OPENAI_API_KEY selects generated answers with local storage and search', a
     const { createProviders } = await import('../../services/knowledge-service/src/providers/index.js');
     const providers = createProviders('openai');
     assert.equal(providers.mode, 'openai');
-    assert.equal(providers.answerer.name, 'openai:gpt-4o-mini');
+    assert.equal(providers.answerer.name, 'langchain:openai:gpt-4o-mini');
     assert.equal(providers.embedder.name, 'local-hash-embedder');
     assert.match(providers.index.name, /^local-json-index:/);
     assert.equal(createProviders('local').mode, 'local', 'explicit local mode stays offline even if a key is set');

@@ -5,8 +5,9 @@ import {
   NotFound, RuleViolation, AppError, BadRequest, Conflict,
 } from '@ims/common';
 import { Claim, nextSequence } from './models/Claim.js';
-import { claimViolation, claimNumber } from './domain/eligibility.js';
+import { claimViolation, claimNumber, documentCoverageIssue, documentCoverageIssues } from './domain/eligibility.js';
 import { transition, TransitionError } from './domain/stateMachine.js';
+import { reopenViolation, reopenPatch, claimUpdate } from './domain/resubmission.js';
 import { requiredDocumentsFor, missingDocuments, DOCUMENT_TYPES } from './domain/requiredDocuments.js';
 import { documentUploadViolation, detectContentType, sanitizeFileName, MAX_DOCUMENT_BYTES } from './domain/documentRules.js';
 import { precheck } from './domain/assessment.js';
@@ -98,8 +99,10 @@ const STATUS_MESSAGES = {
   SUBMITTED: (c) => `Claim ${c.claimNumber} has all its documents and was assessed by our claim agent (${c.aiAssessment?.decision?.replace(/_/g, ' ').toLowerCase() || 'assessed'}). Our claims team will now review it.`,
   UNDER_REVIEW: (c) => `Your claim ${c.claimNumber} is now under review by our claims team.`,
   APPROVED: (c) => `Good news! Claim ${c.claimNumber} has been approved for ${c.approvedAmount}. Settlement will be credited within 7 working days.`,
-  REJECTED: (c) => `Claim ${c.claimNumber} was rejected. Reason: ${c.rejectionReason}`,
+  REJECTED: (c) => `Claim ${c.claimNumber} was rejected. Reason: ${c.rejectionReason}. You can reopen the claim to fix the details or documents and resubmit it.`,
 };
+
+const ruleError = (v) => (v.status === 404 ? NotFound(v.message) : new AppError(v.status || 422, v.status === 409 ? 'INVALID_STATE' : 'BUSINESS_RULE_VIOLATION', v.message, v.rule ? { rule: v.rule } : undefined));
 
 async function applyTransition(req, res, to, extra = {}) {
   const claim = await Claim.findById(req.params.id);
@@ -126,6 +129,24 @@ async function applyTransition(req, res, to, extra = {}) {
 }
 
 export const handlers = {
+  /** BR-35: claim counts by status and the oldest claims waiting for the claims team (admin chatbot). */
+  async internalClaimsQueue(req, res) {
+    const counts = Object.fromEntries((await Claim.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }])).map((r) => [r._id, r.n]));
+    const waiting = await Claim.find({ status: { $in: ['SUBMITTED', 'UNDER_REVIEW'] } }).sort({ createdAt: 1 }).limit(10);
+    res.json({ counts, waiting: waiting.map((c) => view(c, { admin: true })) });
+  },
+  /** BR-33: a customer's claims for their chatbot (newest first, at most 50). */
+  async internalListUserClaims(req, res) {
+    res.json((await Claim.find({ userId: req.params.userId }).sort({ createdAt: -1 }).limit(50)).map((c) => view(c)));
+  },
+
+  /** BR-33: one claim by its claim number, for the customer chatbot (ownership is checked by the caller). */
+  async internalGetClaimByNumber(req, res) {
+    const claim = await Claim.findOne({ claimNumber: req.params.claimNumber });
+    if (!claim) throw NotFound('Claim not found');
+    res.json(view(claim));
+  },
+
   async submitClaim(req, res) {
     const { purchaseId, claimType, incidentDate, amount, description, documents = [] } = req.body;
     const purchase = await policies().get(`/internal/purchases/${purchaseId}`).catch((e) => {
@@ -171,6 +192,40 @@ export const handlers = {
     res.json(view(claim));
   },
 
+  // ------------------------------------------------------------ fix and resubmit (CL-15, BR-32)
+  async updateMyClaim(req, res) {
+    const claim = await Claim.findOne({ _id: req.params.id, userId: req.user.id });
+    if (!claim) throw NotFound('Claim not found');
+    const purchase = await policies().get(`/internal/purchases/${claim.purchaseId}`).catch((e) => { if (e.status === 404) return null; throw e; });
+    const approvedTotal = purchase ? await approvedTotalFor(purchase.id) : 0;
+    const { violation, changes, summary } = claimUpdate({ claim, userId: req.user.id, body: req.body, purchase, approvedTotal });
+    if (violation) throw ruleError(violation);
+    if (!Object.keys(changes).length) return res.json(view(claim));
+    Object.assign(claim, changes);
+    claim.timeline.push({ status: claim.status, at: new Date(), actorId: req.user.id, actorRole: 'CUSTOMER', note: `Claim details updated by the customer: ${summary}.`.slice(0, 1000) }); // BR-14
+    await saveClaim(claim);
+    audit('CLAIM_UPDATED', { claimId: claim.id, fields: Object.keys(changes) });
+    res.json(view(claim));
+  },
+
+  async reopenMyClaim(req, res) {
+    const claim = await Claim.findOne({ _id: req.params.id, userId: req.user.id });
+    const v = reopenViolation({ claim, userId: req.user.id });
+    if (v) throw ruleError(v);
+    transition(claim, 'DOCUMENTS_PENDING', { actorId: req.user.id, actorRole: 'CUSTOMER' }); // BR-12 guard
+    const { fields, timelineEntry } = reopenPatch(claim, { actorId: req.user.id });
+    Object.assign(claim, fields);
+    claim.timeline.push(timelineEntry);
+    await saveClaim(claim);
+    audit('CLAIM_REOPENED', { claimId: claim.id, reopenCount: claim.reopenCount });
+    notify({ // BR-14
+      userId: claim.userId, type: 'CLAIM_REOPENED', title: `Claim ${claim.claimNumber} reopened`,
+      message: `You reopened claim ${claim.claimNumber}. Correct the details or documents, then run the AI assessment again to resubmit it to our claims team.`,
+      metadata: { claimId: claim.id },
+    });
+    res.json(view(claim));
+  },
+
   // ------------------------------------------------------------ claim agent (CL-13)
   async claimPrecheck(req, res) {
     const { customer, purchase } = await loadParties(req.query.purchaseId, req.user.id);
@@ -198,6 +253,10 @@ export const handlers = {
     const storage = getStorage();
     await storage.put(blobName, req.file.buffer, contentType).catch(storageUnavailable);
     const { analysis, pageCount, textPreview } = await analyzeDocument({ buffer: req.file.buffer, contentType, declaredType: documentType, llm: getLlm() });
+    // BR-10: flag a treatment date outside the coverage period right away, before any AI assessment
+    const purchase = await policies().get(`/internal/purchases/${claim.purchaseId}`).catch(() => null);
+    const coverageIssue = documentCoverageIssue({ doc: { fileName: sanitizeFileName(req.file.originalname), analysis }, purchase });
+    if (coverageIssue) { analysis.coverageIssue = coverageIssue; analysis.redFlags = [...(analysis.redFlags || []), coverageIssue]; }
     const doc = { id, documentType, fileName, contentType, sizeBytes: req.file.size, blobName, contentHash, pageCount, textPreview, uploadedAt: new Date(), analysis };
     // Atomic append: only while still waiting for documents and under the per-claim limit (BR-23).
     const updated = await Claim.findOneAndUpdate(
@@ -238,6 +297,11 @@ export const handlers = {
     if (claim.status !== 'DOCUMENTS_PENDING') throw new AppError(409, 'INVALID_STATE', `This claim was already submitted (status ${claim.status})`, { rule: 'BR-12' });
     const missing = missingDocuments(claim.claimType, claim.supportingDocuments.map((d) => d.documentType), claim.amount);
     if (missing.length) throw RuleViolation('BR-22', `Please upload these documents first: ${missing.map((t) => DOCUMENT_TYPES[t].label).join(', ')}`);
+    const coveragePurchase = await policies().get(`/internal/purchases/${claim.purchaseId}`).catch(() => null);
+    const outside = documentCoverageIssues({ docs: claim.supportingDocuments, purchase: coveragePurchase });
+    if (outside.length) { // BR-10: never send out-of-period documents to the AI; the claim stays DOCUMENTS_PENDING
+      throw RuleViolation('BR-10', `Not sent for assessment. ${outside.map((o) => o.message).join(' ')} Remove ${outside.length > 1 ? 'these documents' : 'this document'} and upload the right one.`);
+    }
     if (claim.assessmentCount >= MAX_ASSESSMENTS_PER_CLAIM) throw new AppError(429, 'TOO_MANY_REQUESTS', 'This claim has been assessed many times. Contact support if you need help.');
 
     const assessment = await assess(claim);
@@ -266,7 +330,8 @@ export const handlers = {
   // ------------------------------------------------------------ admin
   async adminListClaims(req, res) {
     const filter = req.query.status ? { status: req.query.status } : {};
-    const page = await paginate(Claim, filter, req.query, { sort: { createdAt: 1 } });
+    // newest first, so new claims are at the top of the admin queue
+    const page = await paginate(Claim, filter, req.query, { sort: { createdAt: -1 } });
     res.json({ ...page, items: page.items.map((c) => view(c, { admin: true })) });
   },
 
@@ -309,7 +374,7 @@ export const handlers = {
       rules: [
         'BR-26: claims need verified KYC (photo ID + address proof).',
         'BR-27: Tier 1 up to Rs 1,00,000 standard review; Tier 2 up to Rs 5,00,000 senior review + investigation report; Tier 3 above Rs 5,00,000 medical board + investigation report, specialist certificate and cancelled cheque.',
-        `BR-28: a claim within ${CLAIM_HISTORY_RULES.coolingMonths} months of a previous claim on the same policy is not eligible; within ${CLAIM_HISTORY_RULES.reviewMonths} months it is reviewed manually.`,
+        `BR-28: repeat claims on a policy are allowed. A claim within ${CLAIM_HISTORY_RULES.coolingMonths} months of a previous claim on the same policy is a warning to check it is not the same treatment claimed twice; within ${CLAIM_HISTORY_RULES.reviewMonths} months the history gets a routine look. It never refuses a claim on its own.`,
         'BR-29: the approval model is advisory. Area type (urban / semi-urban / rural) is shown to explain patterns, never to auto-reject.',
       ],
     });

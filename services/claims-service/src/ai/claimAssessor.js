@@ -1,6 +1,7 @@
 // BR-24 assessment orchestration: deterministic checks decide; RAG policy wording + a language model explain.
+// The steps run as a LangGraph workflow (claimGraph.js).
 import { config, serviceClient, logger } from '@ims/common';
-import { assessClaim, ruleSummary } from '../domain/assessment.js';
+import { runClaimGraph } from './claimGraph.js';
 
 /** Policy wording relevant to this claim, from the knowledge-service (RAG). Empty on any failure. */
 export async function retrievePolicyEvidence({ claim, purchase, facts }) {
@@ -39,48 +40,13 @@ export function unsupportedFigures(text, facts) {
   return figures.map((x) => x.replace(/,/g, '')).filter((x) => x.length >= 2 && !factDigits.includes(x));
 }
 
+/**
+ * Run the BR-24 assessment as a LangGraph workflow (see claimGraph.js):
+ * rules -> policy_evidence (RAG) -> explain (LangChain chat model) -> validate (BR-31), or rule_summary without a model.
+ */
 export async function runAssessment({ customer, purchase, claim, approvedTotal, llm, now = new Date(), evidenceFn = retrievePolicyEvidence, history = [] }) {
-  const result = assessClaim({ customer, purchase, claim, approvedTotal, now, history });
-  const policyEvidence = await evidenceFn({ claim, purchase, facts: result.facts });
-  let summary = ruleSummary(result, claim);
-  let concerns = [];
-  let engine = 'rules';
-  if (llm) {
-    const facts = {
-      decision: result.decision,
-      estimatedPayable: result.recommendedAmount,
-      claim: { type: claim.claimType, incidentDate: claim.incidentDate, claimed: claim.amount, description: claim.description },
-      policy: { name: purchase.policyName, planType: purchase.category, sumInsured: purchase.sumInsured, start: purchase.startDate, end: purchase.endDate, addOns: purchase.addOns },
-      customerName: customer?.name,
-      checks: result.checks.map(({ label, status, detail }) => ({ label, status, detail })),
-      adjustments: result.adjustments,
-      documents: (claim.supportingDocuments || []).map((d) => ({ type: d.documentType, detected: d.analysis?.detectedType, summary: d.analysis?.summary, fields: d.analysis?.fields, redFlags: d.analysis?.redFlags })),
-      policyWording: policyEvidence.map((p) => `[${p.n}] ${p.fileName} p${p.pageNumber}: ${p.snippet}`),
-    };
-    try {
-      const out = await llm.json([{ role: 'system', content: SYSTEM }, { role: 'user', content: JSON.stringify(facts) }], { maxTokens: 700 });
-      const llmSummary = typeof out.summary === 'string' ? out.summary.trim().slice(0, 2000) : '';
-      if (llmSummary && !unsupportedFigures(llmSummary, facts).length) summary = llmSummary;
-      else if (llmSummary) logger.warn({ unsupported: unsupportedFigures(llmSummary, facts) }, 'Claim assessment: model summary had unsupported figures, using rule summary (BR-31)');
-      concerns = (Array.isArray(out.concerns) ? out.concerns : []).filter((c) => typeof c === 'string' && c.trim()).map((c) => c.trim().slice(0, 300))
-        .filter((c) => !unsupportedFigures(c, facts).length).slice(0, 5);
-      engine = `rules + ${llm.name}`;
-    } catch (err) {
-      logger.warn({ err: err.message }, 'Claim assessment: model explanation failed, using rule summary');
-    }
-  }
-  return {
-    decision: result.decision, // BR-24: always the rule engine's decision
-    recommendedAmount: result.recommendedAmount,
-    summary,
-    checks: result.checks,
-    adjustments: result.adjustments,
-    missingDocuments: result.missingDocuments,
-    tier: result.tier,
-    claimHistory: result.claimHistory,
-    concerns,
-    policyEvidence,
-    engine,
-    assessedAt: now,
-  };
+  return runClaimGraph(
+    { customer, purchase, claim, approvedTotal, now, history },
+    { llm: llm || null, evidenceFn, systemPrompt: SYSTEM, unsupportedFigures },
+  );
 }

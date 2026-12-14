@@ -133,6 +133,16 @@ export const handlers = {
     res.json({ total, active, blocked, newLast30Days });
   },
 
+  /** BR-35: find customers by name, email or phone for the admin chatbot (at most 10). */
+  async internalSearchCustomers(req, res) {
+    const q = String(req.query.q || '').trim();
+    const rx = new RegExp(escapeRegex(q), 'i');
+    const digits = q.replace(/\D/g, '');
+    const or = [{ name: rx }, { email: rx }];
+    if (digits.length >= 4) or.push({ phone: new RegExp(escapeRegex(digits)) });
+    res.json(await User.find({ role: 'CUSTOMER', $or: or }).sort({ createdAt: -1 }).limit(10));
+  },
+
   async internalGetUser(req, res) {
     const user = await User.findById(req.params.id);
     if (!user) throw NotFound('User not found');

@@ -5,10 +5,10 @@ export const CLAIM_STATUS = Object.freeze({
 
 export const TRANSITIONS = Object.freeze({
   DOCUMENTS_PENDING: ['SUBMITTED'], // only via the customer's AI assessment (BR-24)
-  SUBMITTED: ['UNDER_REVIEW', 'REJECTED'],
+  SUBMITTED: ['UNDER_REVIEW', 'REJECTED', 'DOCUMENTS_PENDING'], // back to DOCUMENTS_PENDING only by the customer before review (BR-32)
   UNDER_REVIEW: ['APPROVED', 'REJECTED'],
   APPROVED: [],
-  REJECTED: [],
+  REJECTED: ['DOCUMENTS_PENDING'], // only when the customer reopens the claim to fix and resubmit it (BR-32)
 });
 
 export class TransitionError extends Error {

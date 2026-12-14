@@ -1,0 +1,8 @@
+# ADR-0006: LangChain for the RAG chain, LangGraph for the claim assessment workflow
+**Status:** Accepted
+**Context:** The assistant's RAG pipeline and the claim agent were hand-wired sequences of calls to the OpenAI SDK. We want standard, swappable building blocks (chat models, embeddings, retrievers), an explicit step-by-step workflow with branches, and a trace of which steps ran.
+**Decision:** Use the JavaScript packages `@langchain/core`, `@langchain/openai` and `@langchain/langgraph`.
+- knowledge-service: `retrieval/ragChain.js` is an LCEL `RunnableSequence`: `PolicyRetriever` (a LangChain `BaseRetriever` over hybrid search + BR-20 rerank) -> `RunnableBranch` evidence gate (BR-16) -> prompt -> chat model (`AzureChatOpenAI` / `ChatOpenAI`, or the local extractive answerer) -> citation grounding (BR-17) -> answer validation (BR-31). Embeddings use `AzureOpenAIEmbeddings`.
+- claims-service: `ai/claimGraph.js` is a LangGraph `StateGraph`: `rules` (deterministic BR-24..BR-28, the only node that decides) -> `policy_evidence` (RAG) -> `explain` (chat model, JSON mode) -> `validate` (BR-31), with conditional edges to `rule_summary` when no model is configured or the model fails. `ai/llm.js` wraps `AzureChatOpenAI` / `ChatOpenAI`.
+- Guardrails (BR-30), grounding, validation and every business rule stay pure functions in `domain/`; LangChain/LangGraph only orchestrate them. Responses carry a trace (`pipeline` / `workflow`).
+**Consequences:** + Model / vector store swaps are one-line changes; + workflow is explicit and testable with fake models; + traces explain each answer and assessment. − Extra dependencies (@langchain/openai needs Node 22+; images and CI use node:22); − the LLM still must never decide: keep the `rules` node deterministic.
